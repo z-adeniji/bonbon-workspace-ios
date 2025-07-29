@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+            <title>Workspace Editor</title>
+            <style>
+                * {
+                    margin: 0;
+                    padding: 0;
+                    box-sizing: border-box;
+                }
+                
+                body {
+                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                    background-color: #f2f2f7;
+                    color: #000;
+                    height: 100vh;
+                    overflow: hidden;
+                }
+                
+                .container {
+                    height: 100vh;
+                    display: flex;
+                    flex-direction: column;
+                    padding: 20px;
+                }
+                
+                .workspace-header {
+                    background: white;
+                    border-radius: 12px;
+                    padding: 20px;
+                    margin-bottom: 20px;
+                    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+                }
+                
+                .title-input {
+                    font-size: 24px;
+                    font-weight: bold;
+                    border: none;
+                    outline: none;
+                    width: 100%;
+                    background: transparent;
+                    margin-bottom: 10px;
+                    color: #000;
+                }
+                
+                .subtitle-input {
+                    font-size: 16px;
+                    color: #666;
+                    border: none;
+                    outline: none;
+                    width: 100%;
+                    background: transparent;
+                    margin-bottom: 15px;
+                }
+                
+                .metadata {
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 14px;
+                    color: #999;
+                }
+                
+                .content-area {
+                    flex: 1;
+                    background: white;
+                    border-radius: 12px;
+                    padding: 20px;
+                    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+                    display: flex;
+                    flex-direction: column;
+                }
+                
+                .content-editor {
+                    flex: 1;
+                    border: none;
+                    outline: none;
+                    resize: none;
+                    font-size: 16px;
+                    line-height: 1.6;
+                    font-family: inherit;
+                    background: transparent;
+                    color: #000;
+                }
+                
+                .toolbar {
+                    display: flex;
+                    gap: 10px;
+                    margin-bottom: 15px;
+                    padding-bottom: 15px;
+                    border-bottom: 1px solid #eee;
+                }
+                
+                .toolbar-button {
+                    padding: 8px 16px;
+                    border: 1px solid #ddd;
+                    border-radius: 8px;
+                    background: #f8f8f8;
+                    cursor: pointer;
+                    font-size: 14px;
+                    transition: all 0.2s;
+                }
+                
+                .toolbar-button:hover {
+                    background: #e8e8e8;
+                }
+                
+                .toolbar-button.active {
+                    background: #007AFF;
+                    color: white;
+                    border-color: #007AFF;
+                }
+                
+                .status-indicator {
+                    position: fixed;
+                    top: 20px;
+                    right: 20px;
+                    padding: 8px 16px;
+                    background: #34C759;
+                    color: white;
+                    border-radius: 20px;
+                    font-size: 12px;
+                    opacity: 0;
+                    transition: opacity 0.3s;
+                }
+                
+                .status-indicator.show {
+                    opacity: 1;
+                }
+                
+                @media (prefers-color-scheme: dark) {
+                    body {
+                        background-color: #000;
+                        color: #fff;
+                    }
+                    
+                    .workspace-header, .content-area {
+                        background: #1c1c1e;
+                    }
+                    
+                    .title-input, .subtitle-input, .content-editor {
+                        color: #fff;
+                    }
+                    
+                    .toolbar-button {
+                        background: #2c2c2e;
+                        border-color: #3a3a3c;
+                        color: #fff;
+                    }
+                    
+                    .toolbar-button:hover {
+                        background: #3a3a3c;
+                    }
+                }
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="workspace-header">
+                    <input type="text" class="title-input" id="titleInput" placeholder="Workspace Title">
+                    <input type="text" class="subtitle-input" id="subtitleInput" placeholder="Add a subtitle...">
+                    <div class="metadata">
+                        <span id="createdDate">Created: --</span>
+                        <span id="modifiedDate">Modified: --</span>
+                    </div>
+                </div>
+                
+                <div class="content-area">
+                    <div class="toolbar">
+                        <button class="toolbar-button" onclick="formatText('bold')">Bold</button>
+                        <button class="toolbar-button" onclick="formatText('italic')">Italic</button>
+                        <button class="toolbar-button" onclick="formatText('underline')">Underline</button>
+                        <button class="toolbar-button" onclick="insertList()">• List</button>
+                        <button class="toolbar-button" onclick="insertNumberedList()">1. List</button>
+                    </div>
+                    <textarea class="content-editor" id="contentEditor" placeholder="Start writing your workspace content..."></textarea>
+                </div>
+            </div>
+            
+            <div class="status-indicator" id="statusIndicator">Saved</div>
+            
+            <script>
+                let currentWorkspace = "\(workspaceJSON)";
+                let saveTimeout;
+                
+                // Initialize the interface
+                function initialize() {
+                    const titleInput = document.getElementById('titleInput');
+                    const subtitleInput = document.getElementById('subtitleInput');
+                    const contentEditor = document.getElementById('contentEditor');
+                    const createdDate = document.getElementById('createdDate');
+                    const modifiedDate = document.getElementById('modifiedDate');
+                    
+                    // Populate fields
+                    titleInput.value = currentWorkspace.title || '';
+                    subtitleInput.value = currentWorkspace.subtitle || '';
+                    contentEditor.value = currentWorkspace.content || '';
+                    
+                    // Format dates
+                    if (currentWorkspace.createdDate) {
+                        createdDate.textContent = 'Created: ' + formatDate(currentWorkspace.createdDate);
+                    }
+                    if (currentWorkspace.modifiedDate) {
+                        modifiedDate.textContent = 'Modified: ' + formatDate(currentWorkspace.modifiedDate);
+                    }
+                    
+                    // Add event listeners
+                    titleInput.addEventListener('input', scheduleAutoSave);
+                    subtitleInput.addEventListener('input', scheduleAutoSave);
+                    contentEditor.addEventListener('input', scheduleAutoSave);
+                    
+                    console.log('Workspace editor initialized');
+                }
+                
+                function formatDate(dateString) {
+                    const date = new Date(dateString);
+                    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                }
+                
+                function formatText(command) {
+                    const contentEditor = document.getElementById('contentEditor');
+                    const start = contentEditor.selectionStart;
+                    const end = contentEditor.selectionEnd;
+                    const selectedText = contentEditor.value.substring(start, end);
+                    
+                    if (selectedText) {
+                        let formattedText = selectedText;
+                        switch(command) {
+                            case 'bold':
+                                formattedText = '**' + selectedText + '**';
+                                break;
+                            case 'italic':
+                                formattedText = '*' + selectedText + '*';
+                                break;
+                            case 'underline':
+                                formattedText = '_' + selectedText + '_';
+                                break;
+                        }
+                        
+                        contentEditor.value = contentEditor.value.substring(0, start) + formattedText + contentEditor.value.substring(end);
+                        contentEditor.focus();
+                        contentEditor.setSelectionRange(start, start + formattedText.length);
+                        scheduleAutoSave();
+                    }
+                }
+                
+                function insertList() {
+                    const contentEditor = document.getElementById('contentEditor');
+                    const cursorPosition = contentEditor.selectionStart;
+                    const textBefore = contentEditor.value.substring(0, cursorPosition);
+                    const textAfter = contentEditor.value.substring(cursorPosition);
+                    
+                    const newText = textBefore + '\\n• ' + textAfter;
+                    contentEditor.value = newText;
+                    contentEditor.focus();
+                    contentEditor.setSelectionRange(cursorPosition + 3, cursorPosition + 3);
+                    scheduleAutoSave();
+                }
+                
+                function insertNumberedList() {
+                    const contentEditor = document.getElementById('contentEditor');
+                    const cursorPosition = contentEditor.selectionStart;
+                    const textBefore = contentEditor.value.substring(0, cursorPosition);
+                    const textAfter = contentEditor.value.substring(cursorPosition);
+                    
+                    const newText = textBefore + '\\n1. ' + textAfter;
+                    contentEditor.value = newText;
+                    contentEditor.focus();
+                    contentEditor.setSelectionRange(cursorPosition + 4, cursorPosition + 4);
+                    scheduleAutoSave();
+                }
+                
+                function scheduleAutoSave() {
+                    clearTimeout(saveTimeout);
+                    saveTimeout = setTimeout(saveWorkspace, 500); // Auto-save after 500ms of inactivity
+                }
+                
+                function saveWorkspace() {
+                    const titleInput = document.getElementById('titleInput');
+                    const subtitleInput = document.getElementById('subtitleInput');
+                    const contentEditor = document.getElementById('contentEditor');
+                    
+                    const updatedWorkspace = {
+                        ...currentWorkspace,
+                        title: titleInput.value,
+                        subtitle: subtitleInput.value,
+                        content: contentEditor.value,
+                        modifiedDate: new Date().toISOString()
+                    };
+                    
+                    // Send updated workspace back to Swift
+                    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.workspaceHandler) {
+                        window.webkit.messageHandlers.workspaceHandler.postMessage({
+                            action: 'save',
+                            workspace: updatedWorkspace
+                        });
+                        
+                        showSavedIndicator();
+                        console.log('Workspace saved');
+                    }
+                }
+                
+                function showSavedIndicator() {
+                    const indicator = document.getElementById('statusIndicator');
+                    indicator.classList.add('show');
+                    setTimeout(() => {
+                        indicator.classList.remove('show');
+                    }, 2000);
+                }
+                
+                // Global function for manual save (called from Swift)
+                window.saveWorkspace = saveWorkspace;
+                
+                // Global function to update workspace from Swift
+                window.updateWorkspace = function(newWorkspace) {
+                    currentWorkspace = newWorkspace;
+                    initialize();
+                };
+                
+                // Initialize when page loads
+                document.addEventListener('DOMContentLoaded', initialize);
+                
+                // Prevent zoom on iOS
+                document.addEventListener('gesturestart', function (e) {
+                    e.preventDefault();
+                });
+                
+                // Prevent context menu on long press
+                document.addEventListener('contextmenu', function (e) {
+                    e.preventDefault();
+                });
+            </script>
+        </body>
+        </html>
