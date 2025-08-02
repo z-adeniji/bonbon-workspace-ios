@@ -1,44 +1,18 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { fade } from 'svelte/transition';
-    
-    interface BlockType {
-        id: string;
-        name: string;
-        description: string;
-        icon: string;
-    }
-    
-    interface BlockCategory {
-        category: string;
-        blocks: BlockType[];
-    }
-
-    interface ContentBlock {
-        id: string;
-        type: string;
-        properties: {
-            title?: string;
-            text?: string;
-            level?: number;
-            checked?: boolean;
-            imageUrl?: string;
-        };
-        content: string[];
-        parent?: string;
-    }
 
     let { 
         contentBlocks = $bindable(), 
         componentBlockRefs = $bindable(), 
         contentBlock, 
-        onSave = () => {},
+        saveWorkspace = () => {},
         isOpen = $bindable()
     }: { 
         contentBlocks: ContentBlock[];
         componentBlockRefs: { [key: string]: any };
         contentBlock: ContentBlock; 
-        onSave?: () => void; 
+        saveWorkspace?: () => void; 
         isOpen: boolean
     } = $props();
     
@@ -172,7 +146,7 @@
 
         contentBlocks = newContentBlocks;
 
-        onSave();
+        saveWorkspace();
 
         setTimeout(() => {
             const newComponent = componentBlockRefs[newBlock.id];
@@ -217,7 +191,7 @@
 <div class="relative inline-block h-full">
     <button
         onclick={() => isOpen = !isOpen}
-        class="w-10 h-full flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-md transition-all duration-200"
+        class="w-10 h-full flex items-center justify-center hover:text-gray-600 hover:dark:text-white hover:dark:bg-[#202020] hover:bg-gray-50 rounded-md transition-all duration-200"
     >
         +
     </button>
@@ -256,7 +230,7 @@
                             {#each category.blocks as block}
                                 <button
                                     onclick={() => handleBlockSelect(block.id)}
-                                    class="w-full px-4 py-3 text-left hover:bg-gray-50 transition-colors duration-150 flex items-center gap-3"
+                                    class="w-full px-4 py-3 text-left hover:dark:bg-[#202020] hover:bg-gray-50 transition-colors duration-150 flex items-center gap-3"
                                 >
                                     <div class="flex-shrink-0 w-8 h-8 bg-gray-100 rounded-md flex items-center justify-center text-sm">
                                         {block.icon}

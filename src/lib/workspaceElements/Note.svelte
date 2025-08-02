@@ -2,43 +2,20 @@
     import BlockSelector from './BlockSelector.svelte';
     import { onMount, onDestroy } from 'svelte';
     
-    interface ContentBlock {
-        id: string;
-        type: string;
-        properties: {
-            title?: string;
-            text?: string;
-            level?: number;
-            checked?: boolean;
-            imageUrl?: string;
-        };
-        content: string[];
-        parent?: string;
-    }
-
-    interface NoteData {
-        id: string;
-        title: string;
-        content: string;
-        createdDate: string;
-        modifiedDate: string;
-        isStarred: boolean;
-        isArchived: boolean;
-        imageName: string;
-    }
-
     let { 
         contentBlocks = $bindable(), 
         componentBlockRefs = $bindable(), 
         contentBlock = $bindable(),  
-        onSave = () => {} ,
-        onLoad = () => {}
+        saveWorkspace = () => {} ,
+        loadNotes = () => {},
+        openNote = (noteId: string) => {}
     }: { 
         contentBlocks: ContentBlock[];
         componentBlockRefs: { [key: string]: any };
         contentBlock: ContentBlock; 
-        onSave?: () => void;
-        onLoad?: () => void;
+        saveWorkspace: () => void;
+        loadNotes: () => void;
+        openNote: (noteId: string) => void;
     } = $props();
 
     let noteTitle = $state("")
@@ -62,7 +39,7 @@
             year: "numeric"
         }).format(swiftDate)
         dateModified = formattedDate
-        onSave()
+        saveWorkspace()
     }
 
     onMount(() => {
@@ -71,8 +48,8 @@
         };
         console.log(`Registered component ${contentBlock.id} with focus method`);
         
-        if (onLoad) {
-            onLoad();
+        if (loadNotes) {
+            loadNotes();
             console.log('Notes loaded for Note component');
         }
         
@@ -100,8 +77,7 @@
 </script>
 
 <div
-    class="w-full transition rounded-md group relative"
-    class:bg-gray-50={showBlockSelector}
+    class={`w-full transition rounded-sm group relative ${showBlockSelector ? 'dark:bg-[#202020] bg-gray-50' : ''}`}
     id={contentBlock.id} 
     onmouseenter={() => showBlockSelector = true}
     onmouseleave={() => showBlockSelector = false}
@@ -112,7 +88,7 @@
                 bind:contentBlocks = {contentBlocks}
                 bind:componentBlockRefs = {componentBlockRefs}
                 {contentBlock}
-                onSave={onSave}
+                saveWorkspace={saveWorkspace}
                 bind:isOpen = {isBlockSelectorOpen}
             />
         </div>
@@ -120,22 +96,27 @@
     
     <div class="flex flex-row m-5">
         {#if !showNoteSelector}
-            <div class="flex flex-col justify-end items-start w-50 h-70 shadow-[0_0_5px_rgba(0,0,0,0.5)] rounded-md">
+            <div
+                class="flex flex-col justify-end items-start w-50 h-70 shadow-[0_0_5px_rgba(0,0,0,0.5)] rounded-sm cursor-pointer"
+                onclick={() => {
+                    if (selectedNote) openNote(selectedNote.id)
+                }}
+            >
                 <canvas class="w-full h-full"></canvas>
                 <div class="flex justify-between items-center w-full">
                     <h4 id="noteTitle" class="ml-4 py-2">{noteTitle}</h4>
-                    <p class="text-sm text-gray-600 mr-4 py-2">{dateModified}</p>
+                    <p class="text-sm mr-4 py-2">{dateModified}</p>
                 </div>
             </div>
         {:else}
-            <div class="flex flex-col items-center m-2 rounded-xl bg-gray-100 outline outline-gray-100 overflow-hidden w-80">
+            <div class="flex flex-col items-center m-2 rounded-sm bg-white dark:bg-[#141414] outline outline-gray-400 dark:outline-[#404040] overflow-hidden w-80">
                 <h4>Available Notes</h4>
-                <div class="w-full h-[1px] bg-gray-100"></div>
+                <div class="w-full h-[1px] bg-white dark:bg-[#141414]"></div>
                 {#if availableNotes.length > 0}
                     {#each availableNotes as availableNote}
-                        <button class="flex flex-row justify-between items-center transition w-full h-10 px-3 hover:bg-gray-200" onclick={() => handleNotePicked(availableNote)}>
+                        <button class="flex flex-row justify-between items-center transition w-full h-10 px-3 hover:bg-gray-200 hover:dark:bg-[#101010]" onclick={() => handleNotePicked(availableNote)}>
                             <p class="text-sm font-medium">{availableNote.title}</p>
-                            <p class="text-xs text-gray-500">{availableNote.modifiedDate}</p>
+                            <p class="text-xs">{availableNote.modifiedDate}</p>
                         </button>
                     {/each}
                 {:else}

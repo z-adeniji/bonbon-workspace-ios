@@ -1,37 +1,56 @@
 <script lang="ts">
     import BlockSelector from './BlockSelector.svelte';
     import { onMount, onDestroy } from 'svelte';
-    
-    interface ContentBlock {
-        id: string;
-        type: string;
-        properties: {
-            title?: string;
-            text?: string;
-            level?: number;
-            checked?: boolean;
-            imageUrl?: string;
-        };
-        content: string[];
-        parent?: string;
-    }
 
     let { 
         contentBlocks = $bindable(), 
         componentBlockRefs = $bindable(), 
         contentBlock = $bindable(),  
-        onSave = () => {} 
+        saveWorkspace = () => {} 
     }: { 
         contentBlocks: ContentBlock[];
         componentBlockRefs: { [key: string]: any };
         contentBlock: ContentBlock; 
-        onSave?: () => void; 
+        saveWorkspace?: () => void; 
     } = $props();
 
     let paragraphElement: HTMLElement | undefined = $state();
     let showBlockSelector = $state(false);
-    let componentRef: any = $state();
     let isBlockSelectorOpen = $state(false)
+
+    //bold italic underline stuff
+    let bold = $state(false)
+    let italic = $state(false)
+    let underline = $state(false)
+
+    // Store cursor position for WebKit fix
+    let savedRange: Range | null = null;
+
+    function saveCursorPosition() {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+            savedRange = selection.getRangeAt(0).cloneRange();
+        }
+    }
+
+    function restoreCursorPosition() {
+        if (savedRange && paragraphElement) {
+            const selection = window.getSelection();
+            if (selection) {
+                try {
+                    selection.removeAllRanges();
+                    selection.addRange(savedRange);
+                } catch (e) {
+                    // Fallback: move cursor to end
+                    const range = document.createRange();
+                    range.selectNodeContents(paragraphElement);
+                    range.collapse(false);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
+            }
+        }
+    }
 
     onMount(() => {
         componentBlockRefs[contentBlock.id] = {
@@ -87,8 +106,105 @@
         }
     }
 
+    function applyFormatting(formatType: 'bold' | 'italic' | 'underline', isActive: boolean) {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        
+        // Save cursor position before making changes
+        saveCursorPosition();
+        
+        const range = selection.getRangeAt(0);
+        const styleProperty = formatType === 'bold' ? 'fontWeight' : 
+                            formatType === 'italic' ? 'fontStyle' : 'textDecoration';
+        const styleValue = formatType === 'bold' ? 'bold' : 
+                          formatType === 'italic' ? 'italic' : 'underline';
+
+        if (isActive) {
+            // Applying formatting
+            if (range.collapsed) {
+                const span = document.createElement('span');
+                span.style[styleProperty] = styleValue;
+                span.appendChild(document.createTextNode('\u200B'));
+                range.insertNode(span);
+                
+                // Update saved range to point to the new position
+                savedRange = document.createRange();
+                savedRange.setStart(span.firstChild!, 1);
+                savedRange.collapse(true);
+            } else {
+                const selectedText = range.extractContents();
+                const span = document.createElement('span');
+                span.style[styleProperty] = styleValue;
+                span.appendChild(selectedText);
+                range.insertNode(span);
+                
+                // Clear selection after applying formatting
+                selection.removeAllRanges();
+            }
+        } else {
+            // Removing formatting
+            if (range.collapsed) {
+                let currentNode: Node | null = range.startContainer;
+                let formatSpan = null;
+                
+                while (currentNode && currentNode !== paragraphElement) {
+                    if (currentNode.nodeName === 'SPAN' && 
+                        (currentNode as HTMLElement).style[styleProperty] === styleValue) {
+                        formatSpan = currentNode as HTMLElement;
+                        break;
+                    }
+                    currentNode = currentNode.parentNode;
+                }
+                
+                if (formatSpan) {
+                    const textNode = document.createTextNode('\u200B');
+                    formatSpan.parentNode?.insertBefore(textNode, formatSpan.nextSibling);
+                    
+                    // Update saved range to point to the new position
+                    savedRange = document.createRange();
+                    savedRange.setStart(textNode, 1);
+                    savedRange.collapse(true);
+                }
+            } else {
+                const selectedText = range.extractContents();
+                const span = document.createElement('span');
+                span.appendChild(selectedText);
+                range.insertNode(span);
+                selection.removeAllRanges();
+            }
+        }
+
+        // Update content and restore cursor position
+        if (paragraphElement) {
+            contentBlock.properties.text = paragraphElement.innerHTML;
+            
+            // Use requestAnimationFrame instead of setTimeout for better timing
+            requestAnimationFrame(() => {
+                restoreCursorPosition();
+                saveWorkspace();
+            });
+        }
+    }
+
     function handleKeydown(event: KeyboardEvent) {
         const currentIndex = contentBlocks.findIndex(block => block.id === contentBlock.id);
+
+        if ((event.metaKey || event.ctrlKey) && event.key === 'b') {
+            event.preventDefault();
+            bold = !bold;
+            applyFormatting('bold', bold);
+            return;
+        } else if ((event.metaKey || event.ctrlKey) && event.key === 'i') {
+            event.preventDefault();
+            italic = !italic;
+            applyFormatting('italic', italic);
+            return;
+        } else if ((event.metaKey || event.ctrlKey) && event.key === 'u') {
+            event.preventDefault();
+            underline = !underline;
+            applyFormatting('underline', underline);
+            return;
+        }
 
         if (event.key === 'Enter') {
             event.preventDefault();
@@ -111,7 +227,7 @@
             newContentBlocks.splice(currentIndex + 1, 0, newBlock);
             contentBlocks = newContentBlocks;
 
-            onSave();
+            saveWorkspace();
 
             setTimeout(() => {
                 const paragraphComponent = componentBlockRefs[newBlock.id];
@@ -152,7 +268,7 @@
                     newContentBlocks.splice(currentIndex, 1);
                     contentBlocks = newContentBlocks;
                     
-                    onSave();
+                    saveWorkspace();
                     
                     setTimeout(() => {
                         const previousContentComponent = componentBlockRefs[previousBlockId];
@@ -165,7 +281,7 @@
                     newContentBlocks.splice(currentIndex, 1);
                     contentBlocks = newContentBlocks;
                     
-                    onSave();
+                    saveWorkspace();
                     
                     setTimeout(() => {
                         focusOnTile()
@@ -173,12 +289,21 @@
                 }
             }
         }
+
+        saveWorkspace()
+    }
+
+    // Handle input events to save workspace without affecting cursor
+    function handleInput() {
+        if (paragraphElement) {
+            contentBlock.properties.text = paragraphElement.innerHTML;
+            saveWorkspace();
+        }
     }
 </script>
 
 <div
-    class="w-full transition rounded-md group relative"
-    class:bg-gray-50={showBlockSelector}
+    class={`w-full transition rounded-md group relative ${showBlockSelector ? 'dark:bg-[#202020] bg-gray-50' : ''}`}
     id={contentBlock.id} 
     onkeydown={handleKeydown}
     onmouseenter={() => showBlockSelector = true}
@@ -192,7 +317,7 @@
                 bind:contentBlocks = {contentBlocks}
                 bind:componentBlockRefs = {componentBlockRefs}
                 {contentBlock}
-                onSave={onSave}
+                saveWorkspace={saveWorkspace}
                 bind:isOpen = {isBlockSelectorOpen}
             />
         </div>
@@ -203,10 +328,9 @@
             bind:this={paragraphElement} 
             contenteditable
             class="outline-none py-2 px-1 min-h-[1.5rem] rounded w-full pl-5"
-            bind:textContent={contentBlock.properties.text}
-            oninput={onSave}
+            bind:innerHTML={contentBlock.properties.text}
+            oninput={handleInput}
         >
-            {contentBlock.properties?.text || ''}
         </p>
     </div>
 </div>

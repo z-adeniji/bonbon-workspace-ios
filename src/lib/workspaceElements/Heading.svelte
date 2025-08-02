@@ -1,36 +1,21 @@
 <script lang="ts">
     import BlockSelector from './BlockSelector.svelte';
     import { onMount, onDestroy } from 'svelte';
-    
-    interface ContentBlock {
-        id: string;
-        type: string;
-        properties: {
-            title?: string;
-            text?: string;
-            level?: number;
-            checked?: boolean;
-            imageUrl?: string;
-        };
-        content: string[];
-        parent?: string;
-    }
 
     let { 
         contentBlocks = $bindable(), 
         componentBlockRefs = $bindable(), 
         contentBlock = $bindable(), 
-        onSave = () => {} 
+        saveWorkspace = () => {} 
     }: { 
         contentBlocks: ContentBlock[];
         componentBlockRefs: { [key: string]: any };
         contentBlock: ContentBlock; 
-        onSave?: () => void; 
+        saveWorkspace?: () => void; 
     } = $props();
 
     let headingElement: HTMLElement | undefined = $state();
     let showBlockSelector = $state(false);
-    let componentRef: any = $state();
     let isBlockSelectorOpen = $state(false)
 
     onMount(() => {
@@ -111,7 +96,7 @@
             newContentBlocks.splice(currentIndex + 1, 0, newBlock);
             contentBlocks = newContentBlocks;
 
-            onSave();
+            saveWorkspace();
 
             setTimeout(() => {
                 const headingComponent = componentBlockRefs[newBlock.id];
@@ -152,7 +137,7 @@
                     newContentBlocks.splice(currentIndex, 1);
                     contentBlocks = newContentBlocks;
                     
-                    onSave();
+                    saveWorkspace();
                     
                     setTimeout(() => {
                         const previousContentComponent = componentBlockRefs[previousBlockId];
@@ -165,7 +150,7 @@
                     newContentBlocks.splice(currentIndex, 1);
                     contentBlocks = newContentBlocks;
                     
-                    onSave();
+                    saveWorkspace();
                     
                     setTimeout(() => {
                         focusOnTile()
@@ -177,8 +162,7 @@
 </script>
 
 <div 
-    class="w-full transition rounded-md group relative"
-    class:bg-gray-50={showBlockSelector}
+    class={`w-full transition rounded-md group relative ${showBlockSelector ? 'dark:bg-[#202020] bg-gray-50' : ''}`}
     id={contentBlock.id} 
     onkeydown={handleKeydown}
     onmouseenter={() => showBlockSelector = true}
@@ -190,7 +174,7 @@
                 bind:contentBlocks = {contentBlocks}
                 bind:componentBlockRefs = {componentBlockRefs}
                 {contentBlock}
-                onSave={onSave}
+                saveWorkspace={saveWorkspace}
                 bind:isOpen = {isBlockSelectorOpen}
             />
         </div>
@@ -202,9 +186,9 @@
             <h1 
                 bind:this={headingElement} 
                 contenteditable
-                class="outline-none py-2 px-1 min-h-[1.5rem] rounded pl-5"
+                class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
                 bind:textContent={contentBlock.properties.text}
-                oninput={onSave}
+                oninput={saveWorkspace}
             >
                 {contentBlock.properties?.text || ''}
             </h1>
@@ -212,9 +196,9 @@
             <h2 
                 bind:this={headingElement} 
                 contenteditable
-                class="outline-none py-2 px-1 min-h-[1.5rem] rounded pl-5"
+                class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
                 bind:textContent={contentBlock.properties.text}
-                oninput={onSave}
+                oninput={saveWorkspace}
             >
                 {contentBlock.properties?.text || ''}
             </h2>
@@ -222,9 +206,9 @@
             <h3
                 bind:this={headingElement} 
                 contenteditable
-                class="outline-none py-2 px-1 min-h-[1.5rem] rounded pl-5"
+                class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
                 bind:textContent={contentBlock.properties.text}
-                oninput={onSave}
+                oninput={saveWorkspace}
             >
                 {contentBlock.properties?.text || ''}
             </h3>

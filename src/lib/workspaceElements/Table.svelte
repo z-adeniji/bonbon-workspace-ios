@@ -1,44 +1,37 @@
 <script lang="ts">
     import BlockSelector from './BlockSelector.svelte';
     import { onMount, onDestroy } from 'svelte';
-    
-    interface ContentBlock {
-        id: string;
-        type: string;
-        properties: {
-            title?: string;
-            text?: string;
-            level?: number;
-            checked?: boolean;
-            imageUrl?: string;
-        };
-        //2d array?
-        content: string[];
-        parent?: string;
-    }
 
     let { 
         contentBlocks = $bindable(), 
         componentBlockRefs = $bindable(), 
         contentBlock = $bindable(),  
-        onSave = () => {} 
+        saveWorkspace = () => {} 
     }: { 
         contentBlocks: ContentBlock[];
         componentBlockRefs: { [key: string]: any };
         contentBlock: ContentBlock; 
-        onSave?: () => void; 
+        saveWorkspace?: () => void; 
     } = $props();
 
     let paragraphElement: HTMLElement | undefined = $state();
     let showBlockSelector = $state(false);
-    let componentRef: any = $state();
     let isBlockSelectorOpen = $state(false)
+    let showAddColumnsRows = $state(false)
 
     onMount(() => {
+        if (!(contentBlock.properties.tableData)) {
+            contentBlock.properties.tableData = {
+                headers: [],
+                rows: [["", ""]],
+                hasHeaders: false
+            };
+        }
         componentBlockRefs[contentBlock.id] = {
             focus: focus
         };
         console.log(`Registered component ${contentBlock.id} with focus method`);
+        console.log("table:", contentBlock.properties.tableData)
     });
 
     onDestroy(() => {
@@ -58,19 +51,6 @@
                 selection.addRange(range);
             }
         }
-    }
-
-    function generateUUID(): string {
-        if (crypto && crypto.randomUUID) {
-            return crypto.randomUUID();
-        }
-        
-        // Fallback implementation
-        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-            const r = Math.random() * 16 | 0;
-            const v = c == 'x' ? r : (r & 0x3 | 0x8);
-            return v.toString(16);
-        });
     }
 
     function focusOnTile() {
@@ -94,92 +74,40 @@
         if (event.key === 'Enter') {
             event.preventDefault();
             
-            const newBlock = {
-                id: generateUUID(),
-                type: "paragraph",
-                properties: {
-                    title: '',
-                    text: '',
-                    level: 0,
-                    checked: false,
-                    imageUrl: ''
-                },
-                content: [],
-                parent: undefined
-            };
-            
-            const newContentBlocks = [...contentBlocks];
-            newContentBlocks.splice(currentIndex + 1, 0, newBlock);
-            contentBlocks = newContentBlocks;
-
-            onSave();
-
-            setTimeout(() => {
-                const paragraphComponent = componentBlockRefs[newBlock.id];
-                if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
-                    paragraphComponent.focus();
-                }
-            }, 10);
+            //go to space below it
         } else if (event.key === 'ArrowUp') {
             event.preventDefault();
 
-            if (currentIndex > 0) {
-                const previousID = contentBlocks[currentIndex - 1].id;
-                const paragraphComponent = componentBlockRefs[previousID];
-                
-                if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
-                    paragraphComponent.focus();
-                }
-            } else {
-                focusOnTile()
-            }
+            console.log("hoing up up up")
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
 
-            if (currentIndex < contentBlocks.length - 1) {
-                const nextID = contentBlocks[currentIndex + 1].id;
-                const paragraphComponent = componentBlockRefs[nextID];
-                
-                if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
-                    paragraphComponent.focus();
-                }
-            }
+            console.log("going down down down")
         } else if (event.key === 'Backspace') {
-            if (contentBlock.properties.text == "") {
-                if (currentIndex > 0) {
-                    const previousBlockId = contentBlocks[currentIndex - 1].id;
-                    
-                    const newContentBlocks = [...contentBlocks];
-                    newContentBlocks.splice(currentIndex, 1);
-                    contentBlocks = newContentBlocks;
-                    
-                    onSave();
-                    
-                    setTimeout(() => {
-                        const previousContentComponent = componentBlockRefs[previousBlockId];
-                        if (previousContentComponent && typeof previousContentComponent.focus === 'function') {
-                            previousContentComponent.focus();
-                        }
-                    }, 10);
-                } else if (currentIndex == 0) {         
-                    const newContentBlocks = [...contentBlocks];
-                    newContentBlocks.splice(currentIndex, 1);
-                    contentBlocks = newContentBlocks;
-                    
-                    onSave();
-                    
-                    setTimeout(() => {
-                        focusOnTile()
-                    }, 10);
-                }
-            }
+            console.log("my brain hurts")
+        }
+    }
+
+    function addNewRow() {
+        let newRow: string[] = []
+
+        if (contentBlock.properties.tableData?.rows[0].length)
+        for (let i = 0; i < contentBlock.properties.tableData?.rows[0].length; i++ ) {
+            newRow.push("")
+        }
+        contentBlock.properties.tableData?.rows.push(newRow)
+    }
+
+    function addNewColumn() {
+        if (contentBlock.properties.tableData?.rows)
+        for (let i = 0; i < contentBlock.properties.tableData?.rows.length; i++ ) {
+            contentBlock.properties.tableData?.rows[i].push("")
         }
     }
 </script>
 
 <div
-    class="w-full transition rounded-md group relative"
-    class:bg-gray-50={showBlockSelector}
+    class={`w-full transition rounded-md group relative ${showBlockSelector ? 'dark:bg-[#202020] bg-gray-50' : ''}`}
     id={contentBlock.id} 
     onkeydown={handleKeydown}
     onmouseenter={() => showBlockSelector = true}
@@ -193,21 +121,42 @@
                 bind:contentBlocks = {contentBlocks}
                 bind:componentBlockRefs = {componentBlockRefs}
                 {contentBlock}
-                onSave={onSave}
+                saveWorkspace={saveWorkspace}
                 bind:isOpen = {isBlockSelectorOpen}
             />
         </div>
     </div>
     
-    <div class="w-full">
-        <p 
-            bind:this={paragraphElement} 
-            contenteditable
-            class="outline-none py-2 px-1 min-h-[1.5rem] rounded w-full pl-5"
-            bind:textContent={contentBlock.properties.text}
-            oninput={onSave}
-        >
-            {contentBlock.properties?.text || ''}
-        </p>
+    <div class="flex flex-col w-fit p-5" onmouseenter={() => showAddColumnsRows = true} onmouseleave={() => showAddColumnsRows = false}>
+        <div class="flex flex-row">
+            <table
+                class="border-collapse border border-gray-300 dark:border-[#404040]"
+            >
+                {#if contentBlock.properties.tableData?.hasHeaders}
+                    <thead>    
+                        <tr>
+                            {#each contentBlock.properties.tableData.headers as header}
+                                <th class="border border-gray-300 dark:border-[#404040]">{header}</th>
+                            {/each}
+                        </tr>
+                    </thead>
+                {/if}
+                <tbody>
+                    {#each contentBlock.properties.tableData?.rows ?? [] as row, i}
+                        <tr>
+                            {#each row as item, j}
+                                <td id={i + "," + j} contenteditable class="border outline-0 border-gray-400 dark:border-[#404040] p-1 min-w-30">{item}</td>
+                            {/each}
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+            {#if showAddColumnsRows}
+                <button class="bg-red-50 transition hover:bg-red-200 px-2" onclick={() => addNewColumn()}>+</button>
+            {/if}
+        </div>
+        {#if showAddColumnsRows}
+            <button class="bg-red-50 transition hover:bg-red-200" onclick={() => addNewRow()}>+</button>
+        {/if}
     </div>
 </div>

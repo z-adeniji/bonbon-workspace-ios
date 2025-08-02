@@ -8,47 +8,12 @@
 	import NumberedList from '$lib/workspaceElements/NumberedList.svelte';
     import TodoList from '$lib/workspaceElements/TodoList.svelte';
 	import Note from '$lib/workspaceElements/Note.svelte';
-
-    interface WorkspaceData {
-        id?: string;
-        title: string;
-        contentBlocks: ContentBlock[];
-        createdDate?: string;
-        modifiedDate?: string;
-        isStarred?: boolean;
-        isArchived?: boolean;
-        imageName?: string;
-    }
-
-    interface ContentBlock {
-        id: string;
-        type: string;
-        properties: {
-            title?: string;
-            text?: string;
-            level?: number;
-            checked?: boolean;
-            imageUrl?: string;
-        };
-        content: string[];
-        parent?: string;
-    }
-
-    interface NoteData {
-        id: string;
-        title: string;
-        content: string;
-        createdDate: string;
-        modifiedDate: string;
-        isStarred: boolean;
-        isArchived: boolean;
-        imageName: string;
-    }
+	import Table from '$lib/workspaceElements/Table.svelte';
 
     let title = $state("Title");
     let contentBlocks: any[] = $state([]);
     let availableNotes: NoteData[] = $state([]);
-    let isLoaded = $state(true);
+    let isLoaded = $state(false);
     let isSaving = $state(false);
     let isUpdatingFromSwift = $state(false);
     
@@ -121,6 +86,9 @@
             contentBlocks: serializedBlocks,
             modifiedDate: new Date().toLocaleString()
         };
+
+        console.log("content blocks:", contentBlocks)
+        console.log("serialised content blocks:", serializeContentBlocks)
 
         try {
             if ((window as any).webkit?.messageHandlers?.workspaceHandler) {
@@ -200,6 +168,23 @@
         }
     }
 
+    function openNote(noteID: string) {
+        try {
+            if ((window as any).webkit?.messageHandlers?.workspaceHandler) {
+                const message = {
+                    action: 'openNote',
+                    noteID: noteID
+                };
+                console.log('Opening Note:', noteID);
+                (window as any).webkit.messageHandlers.workspaceHandler.postMessage(message);
+            } else {
+                console.error('workspaceHandler not available');
+            }
+        } catch {
+            console.error("Opening Note failed: err")
+        }
+    }
+
     function handleNotesResponse(response: any) {
         console.log('Received notes from Swift:', response);
         
@@ -239,24 +224,37 @@
         (window as any).updateWorkspace = updateWorkspace;
         (window as any).saveWorkspace = saveWorkspace;
         (window as any).loadNotes = loadNotes;
-        (window as any).handleNotesResponse = handleNotesResponse; 
+        (window as any).handleNotesResponse = handleNotesResponse;
+        (window as any).openNote = openNote;
 
         console.log('Functions registered on window:', {
             updateWorkspace: typeof (window as any).updateWorkspace,
             saveWorkspace: typeof (window as any).saveWorkspace,
             loadNotes: typeof (window as any).loadNotes,
-            handleNotesResponse: typeof (window as any).handleNotesResponse
+            handleNotesResponse: typeof (window as any).handleNotesResponse,
+            openNote: typeof (window as any).openNote
         });
 
         console.log('Svelte component mounted and ready');
+        
+        // Add this: Notify Swift that Svelte is ready
+        try {
+            if ((window as any).webkit?.messageHandlers?.workspaceHandler) {
+                (window as any).webkit.messageHandlers.workspaceHandler.postMessage({
+                    action: 'svelteReady'
+                });
+            }
+        } catch (err) {
+            console.error("Failed to notify Swift:", err);
+        }
     });
 </script>
 
-<div class="w-full h-full flex flex-col">
+<div class="w-full h-full flex flex-col dark:bg-[#141414] bg-white overflow-auto">
     {#if isLoaded}
-        <div class="p-20 w-full h-full">
+        <div class="p-20 w-full h-full mb-75">
             <div class="">
-                <h1 class="max-w-full" id="title" contenteditable="true" onkeydown={handleKeydown} bind:innerText={title}></h1>
+                <h1 class="max-w-full dark:text-white text-[#141414]" id="title" contenteditable="true" onkeydown={handleKeydown} bind:innerText={title}></h1>
             </div>
             
             <!--Main Text Area-->
@@ -267,43 +265,51 @@
                             bind:contentBlocks = {contentBlocks}
                             bind:componentBlockRefs = {componentBlockRefs}
                             bind:contentBlock = {contentBlocks[i]}
-                            onSave={saveWorkspace}
+                            saveWorkspace={saveWorkspace}
                         />
                     {:else if contentBlock.type == "heading"}
                         <Heading
                             bind:contentBlocks = {contentBlocks}
                             bind:componentBlockRefs = {componentBlockRefs}
                             bind:contentBlock = {contentBlocks[i]}
-                            onSave={saveWorkspace}
+                            saveWorkspace={saveWorkspace}
                         />
                     {:else if contentBlock.type == "bulletedList"}
                         <BulletedList
                             bind:contentBlocks = {contentBlocks}
                             bind:componentBlockRefs = {componentBlockRefs}
                             bind:contentBlock = {contentBlocks[i]}
-                            onSave={saveWorkspace}
+                            saveWorkspace={saveWorkspace}
                         />
                     {:else if contentBlock.type == "numberedList"}
                         <NumberedList
                             bind:contentBlocks = {contentBlocks}
                             bind:componentBlockRefs = {componentBlockRefs}
                             bind:contentBlock = {contentBlocks[i]}
-                            onSave={saveWorkspace}
+                            saveWorkspace={saveWorkspace}
                         />
                     {:else if contentBlock.type == "todoList"}
                         <TodoList
                             bind:contentBlocks = {contentBlocks}
                             bind:componentBlockRefs = {componentBlockRefs}
                             bind:contentBlock = {contentBlocks[i]}
-                            onSave={saveWorkspace}
+                            saveWorkspace={saveWorkspace}
                         />
                     {:else if contentBlock.type == "note"}
                         <Note
                             bind:contentBlocks = {contentBlocks}
                             bind:componentBlockRefs = {componentBlockRefs}
                             bind:contentBlock = {contentBlocks[i]}
-                            onSave={saveWorkspace}
-                            onLoad={loadNotes}
+                            saveWorkspace={saveWorkspace}
+                            loadNotes={loadNotes}
+                            openNote={openNote}
+                        />
+                    {:else if contentBlock.type == "table"}
+                        <Table
+                            bind:contentBlocks = {contentBlocks}
+                            bind:componentBlockRefs = {componentBlockRefs}
+                            bind:contentBlock = {contentBlocks[i]}
+                            saveWorkspace={saveWorkspace}
                         />
                     {/if}
                 {/each}
