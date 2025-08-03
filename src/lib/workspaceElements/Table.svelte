@@ -19,6 +19,13 @@
     let isBlockSelectorOpen = $state(false)
     let showAddColumnsRows = $state(false)
 
+    //bold italic underline stuff
+    let bold = $state(false)
+    let italic = $state(false)
+    let underline = $state(false)
+
+    let savedRange: Range | null = null;
+
     onMount(() => {
         if (!(contentBlock.properties.tableData)) {
             contentBlock.properties.tableData = {
@@ -71,6 +78,23 @@
     function handleKeydown(event: KeyboardEvent) {
         const currentIndex = contentBlocks.findIndex(block => block.id === contentBlock.id);
 
+        if ((event.metaKey || event.ctrlKey) && event.key === 'b') {
+            event.preventDefault();
+            bold = !bold;
+            applyFormatting('bold', bold);
+            return;
+        } else if ((event.metaKey || event.ctrlKey) && event.key === 'i') {
+            event.preventDefault();
+            italic = !italic;
+            applyFormatting('italic', italic);
+            return;
+        } else if ((event.metaKey || event.ctrlKey) && event.key === 'u') {
+            event.preventDefault();
+            underline = !underline;
+            applyFormatting('underline', underline);
+            return;
+        }
+
         if (event.key === 'Enter') {
             event.preventDefault();
             
@@ -102,6 +126,110 @@
         if (contentBlock.properties.tableData?.rows)
         for (let i = 0; i < contentBlock.properties.tableData?.rows.length; i++ ) {
             contentBlock.properties.tableData?.rows[i].push("")
+        }
+    }
+
+    function applyFormatting(formatType: 'bold' | 'italic' | 'underline', isActive: boolean) {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        
+        saveCursorPosition();
+        
+        const range = selection.getRangeAt(0);
+        const styleProperty = formatType === 'bold' ? 'fontWeight' : 
+                            formatType === 'italic' ? 'fontStyle' : 'textDecoration';
+        const styleValue = formatType === 'bold' ? 'bold' : 
+                          formatType === 'italic' ? 'italic' : 'underline';
+
+        if (isActive) {
+            if (range.collapsed) {
+                const span = document.createElement('span');
+                span.style[styleProperty] = styleValue;
+                span.appendChild(document.createTextNode('\u200B'));
+                range.insertNode(span);
+                
+                savedRange = document.createRange();
+                savedRange.setStart(span.firstChild!, 1);
+                savedRange.collapse(true);
+            } else {
+                const selectedText = range.extractContents();
+                const span = document.createElement('span');
+                span.style[styleProperty] = styleValue;
+                span.appendChild(selectedText);
+                range.insertNode(span);
+                
+                selection.removeAllRanges();
+            }
+        } else {
+            if (range.collapsed) {
+                let currentNode: Node | null = range.startContainer;
+                let formatSpan = null;
+                
+                while (currentNode && currentNode !== paragraphElement) {
+                    if (currentNode.nodeName === 'SPAN' && 
+                        (currentNode as HTMLElement).style[styleProperty] === styleValue) {
+                        formatSpan = currentNode as HTMLElement;
+                        break;
+                    }
+                    currentNode = currentNode.parentNode;
+                }
+                
+                if (formatSpan) {
+                    const textNode = document.createTextNode('\u200B');
+                    formatSpan.parentNode?.insertBefore(textNode, formatSpan.nextSibling);
+                    
+                    savedRange = document.createRange();
+                    savedRange.setStart(textNode, 1);
+                    savedRange.collapse(true);
+                }
+            } else {
+                const selectedText = range.extractContents();
+                const span = document.createElement('span');
+                span.appendChild(selectedText);
+                range.insertNode(span);
+                selection.removeAllRanges();
+            }
+        }
+
+        if (paragraphElement) {
+            contentBlock.properties.text = paragraphElement.innerHTML;
+            
+            requestAnimationFrame(() => {
+                restoreCursorPosition();
+                saveWorkspace();
+            });
+        }
+    }
+
+    function handleInput() {
+        if (paragraphElement) {
+            contentBlock.properties.text = paragraphElement.innerHTML;
+            saveWorkspace();
+        }
+    }
+
+    function saveCursorPosition() {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+            savedRange = selection.getRangeAt(0).cloneRange();
+        }
+    }
+
+    function restoreCursorPosition() {
+        if (savedRange && paragraphElement) {
+            const selection = window.getSelection();
+            if (selection) {
+                try {
+                    selection.removeAllRanges();
+                    selection.addRange(savedRange);
+                } catch (e) {
+                    const range = document.createRange();
+                    range.selectNodeContents(paragraphElement);
+                    range.collapse(false);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
+            }
         }
     }
 </script>
@@ -145,7 +273,15 @@
                     {#each contentBlock.properties.tableData?.rows ?? [] as row, i}
                         <tr>
                             {#each row as item, j}
-                                <td id={i + "," + j} contenteditable class="border outline-0 border-gray-400 dark:border-[#404040] p-1 min-w-30">{item}</td>
+                                {#if contentBlock.properties.tableData}
+                                    <td
+                                        id={i + "," + j}
+                                        contenteditable
+                                        class="border outline-0 border-gray-400 dark:border-[#404040] p-1 min-w-30"
+                                        bind:innerHTML={contentBlock.properties.tableData.rows[i][j]}
+                                    >
+                                    </td>
+                                {/if}
                             {/each}
                         </tr>
                     {/each}

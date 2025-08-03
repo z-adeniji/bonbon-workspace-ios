@@ -23,7 +23,6 @@
     let italic = $state(false)
     let underline = $state(false)
 
-    // Store cursor position for WebKit fix
     let savedRange: Range | null = null;
 
     function saveCursorPosition() {
@@ -41,7 +40,6 @@
                     selection.removeAllRanges();
                     selection.addRange(savedRange);
                 } catch (e) {
-                    // Fallback: move cursor to end
                     const range = document.createRange();
                     range.selectNodeContents(paragraphElement);
                     range.collapse(false);
@@ -83,7 +81,6 @@
             return crypto.randomUUID();
         }
         
-        // Fallback implementation
         return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
             const r = Math.random() * 16 | 0;
             const v = c == 'x' ? r : (r & 0x3 | 0x8);
@@ -110,7 +107,6 @@
         const selection = window.getSelection();
         if (!selection || selection.rangeCount === 0) return;
         
-        // Save cursor position before making changes
         saveCursorPosition();
         
         const range = selection.getRangeAt(0);
@@ -120,14 +116,12 @@
                           formatType === 'italic' ? 'italic' : 'underline';
 
         if (isActive) {
-            // Applying formatting
             if (range.collapsed) {
                 const span = document.createElement('span');
                 span.style[styleProperty] = styleValue;
                 span.appendChild(document.createTextNode('\u200B'));
                 range.insertNode(span);
                 
-                // Update saved range to point to the new position
                 savedRange = document.createRange();
                 savedRange.setStart(span.firstChild!, 1);
                 savedRange.collapse(true);
@@ -138,11 +132,9 @@
                 span.appendChild(selectedText);
                 range.insertNode(span);
                 
-                // Clear selection after applying formatting
                 selection.removeAllRanges();
             }
         } else {
-            // Removing formatting
             if (range.collapsed) {
                 let currentNode: Node | null = range.startContainer;
                 let formatSpan = null;
@@ -160,7 +152,6 @@
                     const textNode = document.createTextNode('\u200B');
                     formatSpan.parentNode?.insertBefore(textNode, formatSpan.nextSibling);
                     
-                    // Update saved range to point to the new position
                     savedRange = document.createRange();
                     savedRange.setStart(textNode, 1);
                     savedRange.collapse(true);
@@ -174,11 +165,9 @@
             }
         }
 
-        // Update content and restore cursor position
         if (paragraphElement) {
             contentBlock.properties.text = paragraphElement.innerHTML;
             
-            // Use requestAnimationFrame instead of setTimeout for better timing
             requestAnimationFrame(() => {
                 restoreCursorPosition();
                 saveWorkspace();
@@ -293,7 +282,6 @@
         saveWorkspace()
     }
 
-    // Handle input events to save workspace without affecting cursor
     function handleInput() {
         if (paragraphElement) {
             contentBlock.properties.text = paragraphElement.innerHTML;

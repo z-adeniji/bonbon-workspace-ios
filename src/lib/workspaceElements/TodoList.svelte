@@ -19,6 +19,12 @@
     let componentRef: any = $state();
     let isBlockSelectorOpen = $state(false)
 
+    let bold = $state(false)
+    let italic = $state(false)
+    let underline = $state(false)
+
+    let savedRange: Range | null = null;
+
     onMount(() => {
         componentBlockRefs[contentBlock.id] = {
             focus: focus
@@ -57,7 +63,7 @@
             return v.toString(16);
         });
     }
-    
+
     function focusOnTile() {
         const titleElement = document.getElementById("title");
         if (titleElement) {
@@ -72,9 +78,98 @@
             }
         }
     }
+    
+    function applyFormatting(formatType: 'bold' | 'italic' | 'underline', isActive: boolean) {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        
+        saveCursorPosition();
+        
+        const range = selection.getRangeAt(0);
+        const styleProperty = formatType === 'bold' ? 'fontWeight' : 
+                            formatType === 'italic' ? 'fontStyle' : 'textDecoration';
+        const styleValue = formatType === 'bold' ? 'bold' : 
+                          formatType === 'italic' ? 'italic' : 'underline';
+
+        if (isActive) {
+            if (range.collapsed) {
+                const span = document.createElement('span');
+                span.style[styleProperty] = styleValue;
+                span.appendChild(document.createTextNode('\u200B'));
+                range.insertNode(span);
+                
+                savedRange = document.createRange();
+                savedRange.setStart(span.firstChild!, 1);
+                savedRange.collapse(true);
+            } else {
+                const selectedText = range.extractContents();
+                const span = document.createElement('span');
+                span.style[styleProperty] = styleValue;
+                span.appendChild(selectedText);
+                range.insertNode(span);
+                
+                selection.removeAllRanges();
+            }
+        } else {
+            if (range.collapsed) {
+                let currentNode: Node | null = range.startContainer;
+                let formatSpan = null;
+                
+                while (currentNode && currentNode !== todoListElement) {
+                    if (currentNode.nodeName === 'SPAN' && 
+                        (currentNode as HTMLElement).style[styleProperty] === styleValue) {
+                        formatSpan = currentNode as HTMLElement;
+                        break;
+                    }
+                    currentNode = currentNode.parentNode;
+                }
+                
+                if (formatSpan) {
+                    const textNode = document.createTextNode('\u200B');
+                    formatSpan.parentNode?.insertBefore(textNode, formatSpan.nextSibling);
+                    
+                    savedRange = document.createRange();
+                    savedRange.setStart(textNode, 1);
+                    savedRange.collapse(true);
+                }
+            } else {
+                const selectedText = range.extractContents();
+                const span = document.createElement('span');
+                span.appendChild(selectedText);
+                range.insertNode(span);
+                selection.removeAllRanges();
+            }
+        }
+
+        if (todoListElement) {
+            contentBlock.properties.text = todoListElement.innerHTML;
+            
+            requestAnimationFrame(() => {
+                restoreCursorPosition();
+                saveWorkspace();
+            });
+        }
+    }
 
     function handleKeydown(event: KeyboardEvent) {
         const currentIndex = contentBlocks.findIndex(block => block.id === contentBlock.id);
+
+        if ((event.metaKey || event.ctrlKey) && event.key === 'b') {
+            event.preventDefault();
+            bold = !bold;
+            applyFormatting('bold', bold);
+            return;
+        } else if ((event.metaKey || event.ctrlKey) && event.key === 'i') {
+            event.preventDefault();
+            italic = !italic;
+            applyFormatting('italic', italic);
+            return;
+        } else if ((event.metaKey || event.ctrlKey) && event.key === 'u') {
+            event.preventDefault();
+            underline = !underline;
+            applyFormatting('underline', underline);
+            return;
+        }
 
         if (event.key === 'Enter') {
             event.preventDefault();
@@ -92,7 +187,7 @@
                 content: [],
                 parent: undefined
             };
-        
+            
             const newContentBlocks = [...contentBlocks];
             newContentBlocks.splice(currentIndex + 1, 0, newBlock);
             contentBlocks = newContentBlocks;
@@ -100,9 +195,9 @@
             saveWorkspace();
 
             setTimeout(() => {
-                const todoListComponent = componentBlockRefs[newBlock.id];
-                if (todoListComponent && typeof todoListComponent.focus === 'function') {
-                    todoListComponent.focus();
+                const paragraphComponent = componentBlockRefs[newBlock.id];
+                if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
+                    paragraphComponent.focus();
                 }
             }, 10);
         } else if (event.key === 'ArrowUp') {
@@ -110,10 +205,10 @@
 
             if (currentIndex > 0) {
                 const previousID = contentBlocks[currentIndex - 1].id;
-                const todoListComponent = componentBlockRefs[previousID];
+                const paragraphComponent = componentBlockRefs[previousID];
                 
-                if (todoListComponent && typeof todoListComponent.focus === 'function') {
-                    todoListComponent.focus();
+                if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
+                    paragraphComponent.focus();
                 }
             } else {
                 focusOnTile()
@@ -123,10 +218,10 @@
 
             if (currentIndex < contentBlocks.length - 1) {
                 const nextID = contentBlocks[currentIndex + 1].id;
-                const todoListComponent = componentBlockRefs[nextID];
+                const paragraphComponent = componentBlockRefs[nextID];
                 
-                if (todoListComponent && typeof todoListComponent.focus === 'function') {
-                    todoListComponent.focus();
+                if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
+                    paragraphComponent.focus();
                 }
             }
         } else if (event.key === 'Backspace') {
@@ -159,12 +254,40 @@
                 }
             }
         }
-    }
-
-    function handleChecked(event: MouseEvent) {
-        contentBlock.properties.checked = !contentBlock.properties.checked
 
         saveWorkspace()
+    }
+
+    function handleInput() {
+        if (todoListElement) {
+            contentBlock.properties.text = todoListElement.innerHTML;
+            saveWorkspace();
+        }
+    }
+
+    function saveCursorPosition() {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+            savedRange = selection.getRangeAt(0).cloneRange();
+        }
+    }
+
+    function restoreCursorPosition() {
+        if (savedRange && todoListElement) {
+            const selection = window.getSelection();
+            if (selection) {
+                try {
+                    selection.removeAllRanges();
+                    selection.addRange(savedRange);
+                } catch (e) {
+                    const range = document.createRange();
+                    range.selectNodeContents(todoListElement);
+                    range.collapse(false);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
+            }
+        }
     }
 </script>
 
@@ -198,11 +321,10 @@
             <p 
                 bind:this={todoListElement} 
                 contenteditable
-                class="outline-none py-2 ml-2 px-1 min-h-[1.5rem] rounded w-full"
-                bind:textContent={contentBlock.properties.text}
-                oninput={saveWorkspace}
+                class="outline-none py-2 px-1 min-h-[1.5rem] rounded w-full pl-5"
+                bind:innerHTML={contentBlock.properties.text}
+                oninput={handleInput}
             >
-                {contentBlock.properties?.text || ''}
             </p>
         </div>
     </div>

@@ -14,10 +14,17 @@
         saveWorkspace?: () => void; 
     } = $props();
 
-    let NumberedListElement: HTMLElement | undefined = $state();
+    let numberedListElement: HTMLElement | undefined = $state();
     let showBlockSelector = $state(false);
     let componentRef: any = $state();
     let isBlockSelectorOpen = $state(false)
+
+    //bold italic underline stuff
+    let bold = $state(false)
+    let italic = $state(false)
+    let underline = $state(false)
+
+    let savedRange: Range | null = null;
 
     onMount(() => {
         componentBlockRefs[contentBlock.id] = {
@@ -32,12 +39,12 @@
     });
 
     export function focus() {
-        if (NumberedListElement) {
-            NumberedListElement.focus();
+        if (numberedListElement) {
+            numberedListElement.focus();
             const range = document.createRange();
             const selection = window.getSelection();
             if (selection) {
-                range.selectNodeContents(NumberedListElement);
+                range.selectNodeContents(numberedListElement);
                 range.collapse(false);
                 selection.removeAllRanges();
                 selection.addRange(range);
@@ -73,8 +80,122 @@
         }
     }
     
+    function saveCursorPosition() {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+            savedRange = selection.getRangeAt(0).cloneRange();
+        }
+    }
+
+    function restoreCursorPosition() {
+        if (savedRange && numberedListElement) {
+            const selection = window.getSelection();
+            if (selection) {
+                try {
+                    selection.removeAllRanges();
+                    selection.addRange(savedRange);
+                } catch (e) {
+                    const range = document.createRange();
+                    range.selectNodeContents(numberedListElement);
+                    range.collapse(false);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
+            }
+        }
+    }
+
+    function applyFormatting(formatType: 'bold' | 'italic' | 'underline', isActive: boolean) {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        
+        saveCursorPosition();
+        
+        const range = selection.getRangeAt(0);
+        const styleProperty = formatType === 'bold' ? 'fontWeight' : 
+                            formatType === 'italic' ? 'fontStyle' : 'textDecoration';
+        const styleValue = formatType === 'bold' ? 'bold' : 
+                          formatType === 'italic' ? 'italic' : 'underline';
+
+        if (isActive) {
+            if (range.collapsed) {
+                const span = document.createElement('span');
+                span.style[styleProperty] = styleValue;
+                span.appendChild(document.createTextNode('\u200B'));
+                range.insertNode(span);
+                
+                savedRange = document.createRange();
+                savedRange.setStart(span.firstChild!, 1);
+                savedRange.collapse(true);
+            } else {
+                const selectedText = range.extractContents();
+                const span = document.createElement('span');
+                span.style[styleProperty] = styleValue;
+                span.appendChild(selectedText);
+                range.insertNode(span);
+                
+                selection.removeAllRanges();
+            }
+        } else {
+            if (range.collapsed) {
+                let currentNode: Node | null = range.startContainer;
+                let formatSpan = null;
+                
+                while (currentNode && currentNode !== numberedListElement) {
+                    if (currentNode.nodeName === 'SPAN' && 
+                        (currentNode as HTMLElement).style[styleProperty] === styleValue) {
+                        formatSpan = currentNode as HTMLElement;
+                        break;
+                    }
+                    currentNode = currentNode.parentNode;
+                }
+                
+                if (formatSpan) {
+                    const textNode = document.createTextNode('\u200B');
+                    formatSpan.parentNode?.insertBefore(textNode, formatSpan.nextSibling);
+                    
+                    savedRange = document.createRange();
+                    savedRange.setStart(textNode, 1);
+                    savedRange.collapse(true);
+                }
+            } else {
+                const selectedText = range.extractContents();
+                const span = document.createElement('span');
+                span.appendChild(selectedText);
+                range.insertNode(span);
+                selection.removeAllRanges();
+            }
+        }
+
+        if (numberedListElement) {
+            contentBlock.properties.text = numberedListElement.innerHTML;
+            
+            requestAnimationFrame(() => {
+                restoreCursorPosition();
+                saveWorkspace();
+            });
+        }
+    }
+
     function handleKeydown(event: KeyboardEvent) {
         const currentIndex = contentBlocks.findIndex(block => block.id === contentBlock.id);
+
+        if ((event.metaKey || event.ctrlKey) && event.key === 'b') {
+            event.preventDefault();
+            bold = !bold;
+            applyFormatting('bold', bold);
+            return;
+        } else if ((event.metaKey || event.ctrlKey) && event.key === 'i') {
+            event.preventDefault();
+            italic = !italic;
+            applyFormatting('italic', italic);
+            return;
+        } else if ((event.metaKey || event.ctrlKey) && event.key === 'u') {
+            event.preventDefault();
+            underline = !underline;
+            applyFormatting('underline', underline);
+            return;
+        }
 
         if (event.key === 'Enter') {
             event.preventDefault();
@@ -92,34 +213,17 @@
                 content: [],
                 parent: undefined
             };
-
-            if (contentBlock.properties.level) newBlock.properties.level = contentBlock.properties.level + 1
-
-            let currentIndex = contentBlocks.findIndex(block => block.id === contentBlock.id);
+            
             const newContentBlocks = [...contentBlocks];
-
             newContentBlocks.splice(currentIndex + 1, 0, newBlock);
-
-            //change the list numbers
-            currentIndex += 1
-            let listNum = newBlock.properties.level
-            while (newContentBlocks[currentIndex] !== undefined && newContentBlocks[currentIndex].type == "numberedList" ) {
-                const currentBlock = newContentBlocks[currentIndex]
-
-                currentBlock.properties.level = listNum
-                listNum += 1
-                console.log("listNum:", listNum)
-                currentIndex += 1
-            }
-
             contentBlocks = newContentBlocks;
 
             saveWorkspace();
 
             setTimeout(() => {
-                const NumberedListComponent = componentBlockRefs[newBlock.id];
-                if (NumberedListComponent && typeof NumberedListComponent.focus === 'function') {
-                    NumberedListComponent.focus();
+                const paragraphComponent = componentBlockRefs[newBlock.id];
+                if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
+                    paragraphComponent.focus();
                 }
             }, 10);
         } else if (event.key === 'ArrowUp') {
@@ -127,10 +231,10 @@
 
             if (currentIndex > 0) {
                 const previousID = contentBlocks[currentIndex - 1].id;
-                const NumberedListComponent = componentBlockRefs[previousID];
+                const paragraphComponent = componentBlockRefs[previousID];
                 
-                if (NumberedListComponent && typeof NumberedListComponent.focus === 'function') {
-                    NumberedListComponent.focus();
+                if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
+                    paragraphComponent.focus();
                 }
             } else {
                 focusOnTile()
@@ -140,10 +244,10 @@
 
             if (currentIndex < contentBlocks.length - 1) {
                 const nextID = contentBlocks[currentIndex + 1].id;
-                const NumberedListComponent = componentBlockRefs[nextID];
+                const paragraphComponent = componentBlockRefs[nextID];
                 
-                if (NumberedListComponent && typeof NumberedListComponent.focus === 'function') {
-                    NumberedListComponent.focus();
+                if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
+                    paragraphComponent.focus();
                 }
             }
         } else if (event.key === 'Backspace') {
@@ -176,6 +280,15 @@
                 }
             }
         }
+
+        saveWorkspace()
+    }
+
+    function handleInput() {
+        if (numberedListElement) {
+            contentBlock.properties.text = numberedListElement.innerHTML;
+            saveWorkspace();
+        }
     }
 </script>
 
@@ -204,13 +317,12 @@
         </div>
         <div class="flex-1">
             <p 
-                bind:this={NumberedListElement} 
+                bind:this={numberedListElement} 
                 contenteditable
-                class="outline-none py-2 px-1 min-h-[1.5rem] rounded w-full"
-                bind:textContent={contentBlock.properties.text}
-                oninput={saveWorkspace}
+                class="outline-none py-2 px-1 min-h-[1.5rem] rounded w-full pl-5"
+                bind:innerHTML={contentBlock.properties.text}
+                oninput={handleInput}
             >
-                {contentBlock.properties?.text || ''}
             </p>
         </div>
     </div>
