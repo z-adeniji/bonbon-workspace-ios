@@ -17,8 +17,8 @@
     let paragraphElement: HTMLElement | undefined = $state();
     let showBlockSelector = $state(false);
     let isBlockSelectorOpen = $state(false)
+    let saveTimeout: number;
 
-    //bold italic underline stuff
     let bold = $state(false)
     let italic = $state(false)
     let underline = $state(false)
@@ -41,26 +41,22 @@
                     selection.addRange(savedRange);
                 } catch (e) {
                     const range = document.createRange();
-                    range.selectNodeContents(paragraphElement);
-                    range.collapse(false);
+                    const textLength = paragraphElement.textContent?.length || 0;
+                    const targetOffset = Math.min(savedRange.startOffset, textLength);
+                    
+                    if (paragraphElement.firstChild) {
+                        range.setStart(paragraphElement.firstChild, targetOffset);
+                        range.collapse(true);
+                    } else {
+                        range.selectNodeContents(paragraphElement);
+                        range.collapse(false);
+                    }
                     selection.removeAllRanges();
                     selection.addRange(range);
                 }
             }
         }
     }
-
-    onMount(() => {
-        componentBlockRefs[contentBlock.id] = {
-            focus: focus
-        };
-        console.log(`Registered component ${contentBlock.id} with focus method`);
-    });
-
-    onDestroy(() => {
-        delete componentBlockRefs[contentBlock.id];
-        console.log(`Unregistered component ${contentBlock.id}`);
-    });
 
     export function focus() {
         if (paragraphElement) {
@@ -100,78 +96,6 @@
                 selection.removeAllRanges();
                 selection.addRange(range);
             }
-        }
-    }
-
-    function applyFormatting(formatType: 'bold' | 'italic' | 'underline', isActive: boolean) {
-        const selection = window.getSelection();
-        if (!selection || selection.rangeCount === 0) return;
-        
-        saveCursorPosition();
-        
-        const range = selection.getRangeAt(0);
-        const styleProperty = formatType === 'bold' ? 'fontWeight' : 
-                            formatType === 'italic' ? 'fontStyle' : 'textDecoration';
-        const styleValue = formatType === 'bold' ? 'bold' : 
-                          formatType === 'italic' ? 'italic' : 'underline';
-
-        if (isActive) {
-            if (range.collapsed) {
-                const span = document.createElement('span');
-                span.style[styleProperty] = styleValue;
-                span.appendChild(document.createTextNode('\u200B'));
-                range.insertNode(span);
-                
-                savedRange = document.createRange();
-                savedRange.setStart(span.firstChild!, 1);
-                savedRange.collapse(true);
-            } else {
-                const selectedText = range.extractContents();
-                const span = document.createElement('span');
-                span.style[styleProperty] = styleValue;
-                span.appendChild(selectedText);
-                range.insertNode(span);
-                
-                selection.removeAllRanges();
-            }
-        } else {
-            if (range.collapsed) {
-                let currentNode: Node | null = range.startContainer;
-                let formatSpan = null;
-                
-                while (currentNode && currentNode !== paragraphElement) {
-                    if (currentNode.nodeName === 'SPAN' && 
-                        (currentNode as HTMLElement).style[styleProperty] === styleValue) {
-                        formatSpan = currentNode as HTMLElement;
-                        break;
-                    }
-                    currentNode = currentNode.parentNode;
-                }
-                
-                if (formatSpan) {
-                    const textNode = document.createTextNode('\u200B');
-                    formatSpan.parentNode?.insertBefore(textNode, formatSpan.nextSibling);
-                    
-                    savedRange = document.createRange();
-                    savedRange.setStart(textNode, 1);
-                    savedRange.collapse(true);
-                }
-            } else {
-                const selectedText = range.extractContents();
-                const span = document.createElement('span');
-                span.appendChild(selectedText);
-                range.insertNode(span);
-                selection.removeAllRanges();
-            }
-        }
-
-        if (paragraphElement) {
-            contentBlock.properties.text = paragraphElement.innerHTML;
-            
-            requestAnimationFrame(() => {
-                restoreCursorPosition();
-                saveWorkspace();
-            });
         }
     }
 
@@ -282,12 +206,178 @@
         saveWorkspace()
     }
 
-    function handleInput() {
+    function applyFormatting(formatType: 'bold' | 'italic' | 'underline', isActive: boolean) {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        
+        saveCursorPosition();
+        
+        const range = selection.getRangeAt(0);
+        const styleProperty = formatType === 'bold' ? 'fontWeight' : 
+                            formatType === 'italic' ? 'fontStyle' : 'textDecoration';
+        const styleValue = formatType === 'bold' ? 'bold' : 
+                        formatType === 'italic' ? 'italic' : 'underline';
+
+        if (range.collapsed) {
+            if (isActive) {
+                let currentSpan = getCurrentFormattingSpan(range.startContainer, styleProperty, styleValue);
+                
+                if (!currentSpan) {
+                    const span = document.createElement('span');
+                    
+                    if (formatType === 'bold') {
+                        span.style.fontWeight = 'bold';
+                    } else if (formatType === 'italic') {
+                        span.style.fontStyle = 'italic';
+                    } else if (formatType === 'underline') {
+                        span.style.textDecoration = 'underline';
+                    }
+                    
+                    span.appendChild(document.createTextNode('\u200B'));
+                    range.insertNode(span);
+                    
+                    savedRange = document.createRange();
+                    savedRange.setStart(span.firstChild!, 1);
+                    savedRange.collapse(true);
+                }
+            } else {
+                let currentSpan = getCurrentFormattingSpan(range.startContainer, styleProperty, styleValue);
+                
+                if (currentSpan) {
+                    const textNode = document.createTextNode('\u200B');
+                    
+                    if (currentSpan.nextSibling) {
+                        currentSpan.parentNode?.insertBefore(textNode, currentSpan.nextSibling);
+                    } else {
+                        currentSpan.parentNode?.appendChild(textNode);
+                    }
+                    
+                    savedRange = document.createRange();
+                    savedRange.setStart(textNode, 1);
+                    savedRange.collapse(true);
+                    
+                    console.log('Exited formatting span, positioned cursor outside');
+                }
+            }
+        } else {
+            const selectedText = range.extractContents();
+            
+            if (isActive) {
+                const span = document.createElement('span');
+                
+                if (formatType === 'bold') {
+                    span.style.fontWeight = 'bold';
+                } else if (formatType === 'italic') {
+                    span.style.fontStyle = 'italic';
+                } else if (formatType === 'underline') {
+                    span.style.textDecoration = 'underline';
+                }
+                
+                span.appendChild(selectedText);
+                range.insertNode(span);
+            } else {
+                range.insertNode(selectedText);
+            }
+            
+            selection.removeAllRanges();
+        }
+
         if (paragraphElement) {
             contentBlock.properties.text = paragraphElement.innerHTML;
-            saveWorkspace();
+            
+            setTimeout(() => {
+                restoreCursorPosition();
+                
+                setTimeout(() => {
+                    updateFormattingState();
+                    saveWorkspace();
+                }, 5);
+            }, 5);
         }
     }
+
+    function handleSelectionChange() {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+            const range = selection.getRangeAt(0);
+            let container: Node | null = range.commonAncestorContainer;
+            
+            while (container && container !== paragraphElement) {
+                container = container.parentNode;
+            }
+            
+            if (container === paragraphElement) {
+                updateFormattingState();
+            }
+        }
+    }
+
+    function getCurrentFormattingSpan(node: Node, styleProperty: string, styleValue: string): HTMLElement | null {
+        let currentNode: Node | null = node;
+        
+        while (currentNode && currentNode !== paragraphElement) {
+            if (currentNode.nodeType === Node.ELEMENT_NODE) {
+                const element = currentNode as HTMLElement;
+                if (element.nodeName === 'SPAN') {
+                    const computedValue = styleProperty === 'fontWeight' ? element.style.fontWeight :
+                                        styleProperty === 'fontStyle' ? element.style.fontStyle :
+                                        styleProperty === 'textDecoration' ? element.style.textDecoration : '';
+                    
+                    if (computedValue === styleValue) {
+                        return element;
+                    }
+                }
+            }
+            currentNode = currentNode.parentNode;
+        }
+        
+        return null;
+    }
+
+    function updateFormattingState() {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        
+        const range = selection.getRangeAt(0);
+        const startContainer = range.startContainer;
+        
+        bold = !!getCurrentFormattingSpan(startContainer, 'fontWeight', 'bold');
+        italic = !!getCurrentFormattingSpan(startContainer, 'fontStyle', 'italic');
+        underline = !!getCurrentFormattingSpan(startContainer, 'textDecoration', 'underline');
+    }
+
+    function handleInput() {
+        saveCursorPosition();
+        updateFormattingState();
+        
+        if (paragraphElement) {
+            contentBlock.properties.text = paragraphElement.innerHTML;
+            
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                saveWorkspace();
+            }, 100);
+        }
+    }
+
+    onMount(() => {
+        if (paragraphElement && contentBlock.properties.text) {
+            paragraphElement.innerHTML = contentBlock.properties.text;
+        }
+        componentBlockRefs[contentBlock.id] = {
+            focus: focus
+        };
+        
+        document.addEventListener('selectionchange', handleSelectionChange);
+        
+        console.log(`Registered component ${contentBlock.id} with focus method`);
+    });
+
+    onDestroy(() => {
+        delete componentBlockRefs[contentBlock.id];
+        document.removeEventListener('selectionchange', handleSelectionChange);
+        console.log(`Unregistered component ${contentBlock.id}`);
+    });
 </script>
 
 <div
@@ -298,6 +388,7 @@
     onmouseleave={() => {
         isBlockSelectorOpen ? showBlockSelector = true : showBlockSelector = false
     }}
+    
 >
     <div class="absolute left-0 top-0 w-12 h-full flex items-center justify-center -ml-12">
         <div class="h-full transition-opacity duration-200" class:opacity-100={showBlockSelector} class:opacity-0={!showBlockSelector}>
@@ -316,7 +407,6 @@
             bind:this={paragraphElement} 
             contenteditable
             class="outline-none py-2 px-1 min-h-[1.5rem] rounded w-full pl-5"
-            bind:innerHTML={contentBlock.properties.text}
             oninput={handleInput}
         >
         </p>
