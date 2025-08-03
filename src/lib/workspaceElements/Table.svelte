@@ -14,17 +14,52 @@
         saveWorkspace?: () => void; 
     } = $props();
 
-    let paragraphElement: HTMLElement | undefined = $state();
+    let tableElement: HTMLTableElement | undefined = $state();
     let showBlockSelector = $state(false);
     let isBlockSelectorOpen = $state(false)
     let showAddColumnsRows = $state(false)
+    let saveTimeout: number;
+    let currentCell: HTMLElement | null = null;
 
-    //bold italic underline stuff
+    // Formatting state for current cell
     let bold = $state(false)
     let italic = $state(false)
     let underline = $state(false)
 
     let savedRange: Range | null = null;
+
+    function saveCursorPosition() {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+            savedRange = selection.getRangeAt(0).cloneRange();
+        }
+    }
+
+    function restoreCursorPosition() {
+        if (savedRange && currentCell) {
+            const selection = window.getSelection();
+            if (selection) {
+                try {
+                    selection.removeAllRanges();
+                    selection.addRange(savedRange);
+                } catch (e) {
+                    const range = document.createRange();
+                    const textLength = currentCell.textContent?.length || 0;
+                    const targetOffset = Math.min(savedRange.startOffset, textLength);
+                    
+                    if (currentCell.firstChild) {
+                        range.setStart(currentCell.firstChild, targetOffset);
+                        range.collapse(true);
+                    } else {
+                        range.selectNodeContents(currentCell);
+                        range.collapse(false);
+                    }
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
+            }
+        }
+    }
 
     onMount(() => {
         if (!(contentBlock.properties.tableData)) {
@@ -37,30 +72,51 @@
         componentBlockRefs[contentBlock.id] = {
             focus: focus
         };
+        
+        // Add selection change listener for table cells
+        document.addEventListener('selectionchange', handleSelectionChange);
+        
         console.log(`Registered component ${contentBlock.id} with focus method`);
         console.log("table:", contentBlock.properties.tableData)
     });
 
     onDestroy(() => {
         delete componentBlockRefs[contentBlock.id];
+        document.removeEventListener('selectionchange', handleSelectionChange);
         console.log(`Unregistered component ${contentBlock.id}`);
     });
 
     export function focus() {
-        if (paragraphElement) {
-            paragraphElement.focus();
-            const range = document.createRange();
-            const selection = window.getSelection();
-            if (selection) {
-                range.selectNodeContents(paragraphElement);
-                range.collapse(false);
-                selection.removeAllRanges();
-                selection.addRange(range);
+        // Focus on the first cell of the table
+        if (tableElement) {
+            const firstCell = tableElement.querySelector('td') as HTMLElement;
+            if (firstCell) {
+                firstCell.focus();
+                const range = document.createRange();
+                const selection = window.getSelection();
+                if (selection) {
+                    range.selectNodeContents(firstCell);
+                    range.collapse(false);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
             }
         }
     }
 
-    function focusOnTile() {
+    function generateUUID(): string {
+        if (crypto && crypto.randomUUID) {
+            return crypto.randomUUID();
+        }
+        
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+            const r = Math.random() * 16 | 0;
+            const v = c == 'x' ? r : (r & 0x3 | 0x8);
+            return v.toString(16);
+        });
+    }
+
+    function focusOnTitle() {
         const titleElement = document.getElementById("title");
         if (titleElement) {
             titleElement.focus();
@@ -75,9 +131,33 @@
         }
     }
 
-    function handleKeydown(event: KeyboardEvent) {
+    function focusCell(rowIndex: number, colIndex: number) {
+        if (tableElement) {
+            const cell = tableElement.querySelector(`td[data-row="${rowIndex}"][data-col="${colIndex}"]`) as HTMLElement;
+            if (cell) {
+                cell.focus();
+                const range = document.createRange();
+                const selection = window.getSelection();
+                if (selection) {
+                    range.selectNodeContents(cell);
+                    range.collapse(false);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
+            }
+        }
+    }
+
+    function getCellPosition(cell: HTMLElement): {row: number, col: number} | null {
+        const row = parseInt(cell.dataset.row || '0');
+        const col = parseInt(cell.dataset.col || '0');
+        return {row, col};
+    }
+
+    function handleCellKeydown(event: KeyboardEvent, rowIndex: number, colIndex: number) {
         const currentIndex = contentBlocks.findIndex(block => block.id === contentBlock.id);
 
+        // Handle formatting shortcuts
         if ((event.metaKey || event.ctrlKey) && event.key === 'b') {
             event.preventDefault();
             bold = !bold;
@@ -95,43 +175,213 @@
             return;
         }
 
-        if (event.key === 'Enter') {
+        // Handle navigation
+        if (event.key === 'Tab') {
             event.preventDefault();
+            const maxCols = contentBlock.properties.tableData?.rows[0]?.length || 0;
+            const maxRows = contentBlock.properties.tableData?.rows.length || 0;
             
-            //go to space below it
-        } else if (event.key === 'ArrowUp') {
+            if (event.shiftKey) {
+                // Move to previous cell
+                if (colIndex > 0) {
+                    focusCell(rowIndex, colIndex - 1);
+                } else if (rowIndex > 0) {
+                    focusCell(rowIndex - 1, maxCols - 1);
+                }
+            } else {
+                // Move to next cell
+                if (colIndex < maxCols - 1) {
+                    focusCell(rowIndex, colIndex + 1);
+                } else if (rowIndex < maxRows - 1) {
+                    focusCell(rowIndex + 1, 0);
+                }
+            }
+        } else if (event.key === 'Enter') {
             event.preventDefault();
+            const maxRows = contentBlock.properties.tableData?.rows.length || 0;
+            
+            // Move to cell below or create new block if at bottom
+            if (rowIndex < maxRows - 1) {
+                focusCell(rowIndex + 1, colIndex);
+            } else {
+                // Create new paragraph block below table
+                const newBlock = {
+                    id: generateUUID(),
+                    type: "paragraph",
+                    properties: {
+                        title: '',
+                        text: '',
+                        level: 0,
+                        checked: false,
+                        imageUrl: ''
+                    },
+                    content: [],
+                    parent: undefined
+                };
+                
+                const newContentBlocks = [...contentBlocks];
+                newContentBlocks.splice(currentIndex + 1, 0, newBlock);
+                contentBlocks = newContentBlocks;
 
-            console.log("hoing up up up")
+                saveWorkspace();
+
+                setTimeout(() => {
+                    const paragraphComponent = componentBlockRefs[newBlock.id];
+                    if (paragraphComponent && typeof paragraphComponent.focus === 'function') {
+                        paragraphComponent.focus();
+                    }
+                }, 10);
+            }
+        } else if (event.key === 'ArrowUp') {
+            if (rowIndex > 0) {
+                event.preventDefault();
+                focusCell(rowIndex - 1, colIndex);
+            } else {
+                // Go to previous block
+                event.preventDefault();
+                if (currentIndex > 0) {
+                    const previousID = contentBlocks[currentIndex - 1].id;
+                    const previousComponent = componentBlockRefs[previousID];
+                    
+                    if (previousComponent && typeof previousComponent.focus === 'function') {
+                        previousComponent.focus();
+                    }
+                } else {
+                    focusOnTitle();
+                }
+            }
+        } else if (event.key === 'ArrowDown') {
+            const maxRows = contentBlock.properties.tableData?.rows.length || 0;
+            if (rowIndex < maxRows - 1) {
+                event.preventDefault();
+                focusCell(rowIndex + 1, colIndex);
+            } else {
+                // Go to next block
+                event.preventDefault();
+                if (currentIndex < contentBlocks.length - 1) {
+                    const nextID = contentBlocks[currentIndex + 1].id;
+                    const nextComponent = componentBlockRefs[nextID];
+                    
+                    if (nextComponent && typeof nextComponent.focus === 'function') {
+                        nextComponent.focus();
+                    }
+                }
+            }
+        }
+
+        saveWorkspace();
+    }
+
+    function handleKeydown(event: KeyboardEvent) {
+        // This handles key events at the table level (when not in a specific cell)
+        const currentIndex = contentBlocks.findIndex(block => block.id === contentBlock.id);
+
+        if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (currentIndex > 0) {
+                const previousID = contentBlocks[currentIndex - 1].id;
+                const previousComponent = componentBlockRefs[previousID];
+                
+                if (previousComponent && typeof previousComponent.focus === 'function') {
+                    previousComponent.focus();
+                }
+            } else {
+                focusOnTitle();
+            }
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
-
-            console.log("going down down down")
-        } else if (event.key === 'Backspace') {
-            console.log("my brain hurts")
+            if (currentIndex < contentBlocks.length - 1) {
+                const nextID = contentBlocks[currentIndex + 1].id;
+                const nextComponent = componentBlockRefs[nextID];
+                
+                if (nextComponent && typeof nextComponent.focus === 'function') {
+                    nextComponent.focus();
+                }
+            }
         }
     }
 
     function addNewRow() {
         let newRow: string[] = []
 
-        if (contentBlock.properties.tableData?.rows[0].length)
-        for (let i = 0; i < contentBlock.properties.tableData?.rows[0].length; i++ ) {
-            newRow.push("")
+        if (contentBlock.properties.tableData?.rows[0].length) {
+            for (let i = 0; i < contentBlock.properties.tableData?.rows[0].length; i++) {
+                newRow.push("")
+            }
+            contentBlock.properties.tableData?.rows.push(newRow);
+            saveWorkspace();
         }
-        contentBlock.properties.tableData?.rows.push(newRow)
     }
 
     function addNewColumn() {
-        if (contentBlock.properties.tableData?.rows)
-        for (let i = 0; i < contentBlock.properties.tableData?.rows.length; i++ ) {
-            contentBlock.properties.tableData?.rows[i].push("")
+        if (contentBlock.properties.tableData?.rows) {
+            for (let i = 0; i < contentBlock.properties.tableData?.rows.length; i++) {
+                contentBlock.properties.tableData?.rows[i].push("");
+            }
+            saveWorkspace();
         }
+    }
+
+    function updateCurrentCell() {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+            const range = selection.getRangeAt(0);
+            let container: Node | null = range.commonAncestorContainer;
+            
+            // Find the cell element
+            while (container && container.nodeType !== Node.ELEMENT_NODE || (container as HTMLElement).tagName !== 'TD') {
+                if (container) container = container.parentNode;
+                if (container === tableElement) break;
+            }
+            
+            if (container && (container as HTMLElement).tagName === 'TD') {
+                currentCell = container as HTMLElement;
+                updateFormattingState();
+            }
+        }
+    }
+
+    function handleSelectionChange() {
+        updateCurrentCell();
+    }
+
+    function getCurrentFormattingSpan(node: Node, styleProperty: string, styleValue: string): HTMLElement | null {
+        let currentNode: Node | null = node;
+        
+        while (currentNode && currentNode !== currentCell) {
+            if (currentNode.nodeType === Node.ELEMENT_NODE) {
+                const element = currentNode as HTMLElement;
+                if (element.nodeName === 'SPAN') {
+                    const computedValue = styleProperty === 'fontWeight' ? element.style.fontWeight :
+                                        styleProperty === 'fontStyle' ? element.style.fontStyle :
+                                        styleProperty === 'textDecoration' ? element.style.textDecoration : '';
+                    
+                    if (computedValue === styleValue) {
+                        return element;
+                    }
+                }
+            }
+            currentNode = currentNode.parentNode;
+        }
+        
+        return null;
+    }
+
+    function updateFormattingState() {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0 || !currentCell) return;
+        
+        const range = selection.getRangeAt(0);
+        const startContainer = range.startContainer;
+        
+        bold = !!getCurrentFormattingSpan(startContainer, 'fontWeight', 'bold');
+        italic = !!getCurrentFormattingSpan(startContainer, 'fontStyle', 'italic');
+        underline = !!getCurrentFormattingSpan(startContainer, 'textDecoration', 'underline');
     }
 
     function applyFormatting(formatType: 'bold' | 'italic' | 'underline', isActive: boolean) {
         const selection = window.getSelection();
-        if (!selection || selection.rangeCount === 0) return;
+        if (!selection || selection.rangeCount === 0 || !currentCell) return;
         
         saveCursorPosition();
         
@@ -139,98 +389,104 @@
         const styleProperty = formatType === 'bold' ? 'fontWeight' : 
                             formatType === 'italic' ? 'fontStyle' : 'textDecoration';
         const styleValue = formatType === 'bold' ? 'bold' : 
-                          formatType === 'italic' ? 'italic' : 'underline';
+                        formatType === 'italic' ? 'italic' : 'underline';
 
-        if (isActive) {
-            if (range.collapsed) {
-                const span = document.createElement('span');
-                span.style[styleProperty] = styleValue;
-                span.appendChild(document.createTextNode('\u200B'));
-                range.insertNode(span);
+        if (range.collapsed) {
+            if (isActive) {
+                let currentSpan = getCurrentFormattingSpan(range.startContainer, styleProperty, styleValue);
                 
-                savedRange = document.createRange();
-                savedRange.setStart(span.firstChild!, 1);
-                savedRange.collapse(true);
-            } else {
-                const selectedText = range.extractContents();
-                const span = document.createElement('span');
-                span.style[styleProperty] = styleValue;
-                span.appendChild(selectedText);
-                range.insertNode(span);
-                
-                selection.removeAllRanges();
-            }
-        } else {
-            if (range.collapsed) {
-                let currentNode: Node | null = range.startContainer;
-                let formatSpan = null;
-                
-                while (currentNode && currentNode !== paragraphElement) {
-                    if (currentNode.nodeName === 'SPAN' && 
-                        (currentNode as HTMLElement).style[styleProperty] === styleValue) {
-                        formatSpan = currentNode as HTMLElement;
-                        break;
+                if (!currentSpan) {
+                    const span = document.createElement('span');
+                    
+                    if (formatType === 'bold') {
+                        span.style.fontWeight = 'bold';
+                    } else if (formatType === 'italic') {
+                        span.style.fontStyle = 'italic';
+                    } else if (formatType === 'underline') {
+                        span.style.textDecoration = 'underline';
                     }
-                    currentNode = currentNode.parentNode;
+                    
+                    span.appendChild(document.createTextNode('\u200B'));
+                    range.insertNode(span);
+                    
+                    savedRange = document.createRange();
+                    savedRange.setStart(span.firstChild!, 1);
+                    savedRange.collapse(true);
                 }
+            } else {
+                let currentSpan = getCurrentFormattingSpan(range.startContainer, styleProperty, styleValue);
                 
-                if (formatSpan) {
+                if (currentSpan) {
                     const textNode = document.createTextNode('\u200B');
-                    formatSpan.parentNode?.insertBefore(textNode, formatSpan.nextSibling);
+                    
+                    if (currentSpan.nextSibling) {
+                        currentSpan.parentNode?.insertBefore(textNode, currentSpan.nextSibling);
+                    } else {
+                        currentSpan.parentNode?.appendChild(textNode);
+                    }
                     
                     savedRange = document.createRange();
                     savedRange.setStart(textNode, 1);
                     savedRange.collapse(true);
                 }
-            } else {
-                const selectedText = range.extractContents();
+            }
+        } else {
+            const selectedText = range.extractContents();
+            
+            if (isActive) {
                 const span = document.createElement('span');
+                
+                if (formatType === 'bold') {
+                    span.style.fontWeight = 'bold';
+                } else if (formatType === 'italic') {
+                    span.style.fontStyle = 'italic';
+                } else if (formatType === 'underline') {
+                    span.style.textDecoration = 'underline';
+                }
+                
                 span.appendChild(selectedText);
                 range.insertNode(span);
-                selection.removeAllRanges();
+            } else {
+                range.insertNode(selectedText);
             }
-        }
-
-        if (paragraphElement) {
-            contentBlock.properties.text = paragraphElement.innerHTML;
             
-            requestAnimationFrame(() => {
-                restoreCursorPosition();
-                saveWorkspace();
-            });
+            selection.removeAllRanges();
         }
-    }
 
-    function handleInput() {
-        if (paragraphElement) {
-            contentBlock.properties.text = paragraphElement.innerHTML;
-            saveWorkspace();
-        }
-    }
-
-    function saveCursorPosition() {
-        const selection = window.getSelection();
-        if (selection && selection.rangeCount > 0) {
-            savedRange = selection.getRangeAt(0).cloneRange();
-        }
-    }
-
-    function restoreCursorPosition() {
-        if (savedRange && paragraphElement) {
-            const selection = window.getSelection();
-            if (selection) {
-                try {
-                    selection.removeAllRanges();
-                    selection.addRange(savedRange);
-                } catch (e) {
-                    const range = document.createRange();
-                    range.selectNodeContents(paragraphElement);
-                    range.collapse(false);
-                    selection.removeAllRanges();
-                    selection.addRange(range);
-                }
+        if (currentCell) {
+            // Update the table data
+            const position = getCellPosition(currentCell);
+            if (position && contentBlock.properties.tableData) {
+                contentBlock.properties.tableData.rows[position.row][position.col] = currentCell.innerHTML;
             }
+            
+            setTimeout(() => {
+                restoreCursorPosition();
+                
+                setTimeout(() => {
+                    updateFormattingState();
+                    saveWorkspace();
+                }, 5);
+            }, 5);
         }
+    }
+
+    function handleCellInput(event: Event, rowIndex: number, colIndex: number) {
+        const target = event.target as HTMLElement;
+        if (target && contentBlock.properties.tableData) {
+            contentBlock.properties.tableData.rows[rowIndex][colIndex] = target.innerHTML;
+            
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                saveWorkspace();
+            }, 100);
+        }
+    }
+
+    function handleCellFocus(event: FocusEvent, rowIndex: number, colIndex: number) {
+        const target = event.target as HTMLElement;
+        currentCell = target;
+        updateFormattingState();
     }
 </script>
 
@@ -258,6 +514,7 @@
     <div class="flex flex-col w-fit p-5" onmouseenter={() => showAddColumnsRows = true} onmouseleave={() => showAddColumnsRows = false}>
         <div class="flex flex-row">
             <table
+                bind:this={tableElement}
                 class="border-collapse border border-gray-300 dark:border-[#404040]"
             >
                 {#if contentBlock.properties.tableData?.hasHeaders}
@@ -275,10 +532,14 @@
                             {#each row as item, j}
                                 {#if contentBlock.properties.tableData}
                                     <td
-                                        id={i + "," + j}
+                                        data-row={i}
+                                        data-col={j}
                                         contenteditable
                                         class="border outline-0 border-gray-400 dark:border-[#404040] p-1 min-w-30"
                                         bind:innerHTML={contentBlock.properties.tableData.rows[i][j]}
+                                        oninput={(e) => handleCellInput(e, i, j)}
+                                        onfocus={(e) => handleCellFocus(e, i, j)}
+                                        onkeydown={(e) => handleCellKeydown(e, i, j)}
                                     >
                                     </td>
                                 {/if}
