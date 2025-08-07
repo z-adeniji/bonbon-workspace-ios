@@ -84,7 +84,7 @@
         });
     }
 
-    function focusOnTile() {
+    function focusOnTitle() {
         const titleElement = document.getElementById("title");
         if (titleElement) {
             titleElement.focus();
@@ -159,7 +159,7 @@
                     paragraphComponent.focus();
                 }
             } else {
-                focusOnTile()
+                focusOnTitle()
             }
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
@@ -173,7 +173,7 @@
                 }
             }
         } else if (event.key === 'Backspace') {
-            if (contentBlock.properties.text == "") {
+            if (contentBlock.properties.text == "" || contentBlock.properties.text == "<br>") {
                 if (currentIndex > 0) {
                     const previousBlockId = contentBlocks[currentIndex - 1].id;
                     
@@ -189,7 +189,8 @@
                             previousContentComponent.focus();
                         }
                     }, 10);
-                } else if (currentIndex == 0) {         
+                } else if (currentIndex == 0) {    
+                    console.log("deleting stuff haha")     
                     const newContentBlocks = [...contentBlocks];
                     newContentBlocks.splice(currentIndex, 1);
                     contentBlocks = newContentBlocks;
@@ -197,7 +198,7 @@
                     saveWorkspace();
                     
                     setTimeout(() => {
-                        focusOnTile()
+                        focusOnTitle()
                     }, 10);
                 }
             }

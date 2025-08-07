@@ -122,36 +122,49 @@
         if (event.key === 'Enter') {
             event.preventDefault();
 
-            const lastBlock = contentBlocks[contentBlocks.length - 1];
-            let level: number = 0;
-            if (lastBlock.properties.level) level = lastBlock.properties.level + 1
+            if (contentBlock.properties.text == "" || contentBlock.properties.text == "<br>") {
+                contentBlock.type = "paragraph"
+                saveWorkspace();
 
-            const newBlock = {
-                id: generateUUID(),
-                type: "numberedList",
-                properties: {
-                    title: '',
-                    text: '',
-                    level: level,
-                    checked: false,
-                    imageUrl: ''
-                },
-                content: [],
-                parent: undefined
-            };
+                setTimeout(() => {
+                    const newParagraphElement = componentBlockRefs[contentBlock.id];
+                    if (newParagraphElement && typeof newParagraphElement.focus === 'function') {
+                        newParagraphElement.focus();
+                    }
+                }, 10);
+            } else {
+                const lastBlock = contentBlocks[contentBlocks.length - 1];
+                let level: number = 0;
+                if (lastBlock.properties.level) level = lastBlock.properties.level + 1
+
+                const newBlock = {
+                    id: generateUUID(),
+                    type: "numberedList",
+                    properties: {
+                        title: '',
+                        text: '',
+                        level: level,
+                        checked: false,
+                        imageUrl: ''
+                    },
+                    content: [],
+                    parent: undefined
+                };
+                
+                const newContentBlocks = [...contentBlocks];
+                newContentBlocks.splice(currentIndex + 1, 0, newBlock);
+                contentBlocks = newContentBlocks;
+
+                saveWorkspace();
+
+                setTimeout(() => {
+                    const numberedListComponent = componentBlockRefs[newBlock.id];
+                    if (numberedListComponent && typeof numberedListComponent.focus === 'function') {
+                        numberedListComponent.focus();
+                    }
+                }, 10);
+            }
             
-            const newContentBlocks = [...contentBlocks];
-            newContentBlocks.splice(currentIndex + 1, 0, newBlock);
-            contentBlocks = newContentBlocks;
-
-            saveWorkspace();
-
-            setTimeout(() => {
-                const numberedListComponent = componentBlockRefs[newBlock.id];
-                if (numberedListComponent && typeof numberedListComponent.focus === 'function') {
-                    numberedListComponent.focus();
-                }
-            }, 10);
         } else if (event.key === 'ArrowUp') {
             event.preventDefault();
 
@@ -177,7 +190,7 @@
                 }
             }
         } else if (event.key === 'Backspace') {
-            if (contentBlock.properties.text == "") {
+            if (contentBlock.properties.text == "" || contentBlock.properties.text == "<br>") {
                 if (currentIndex > 0) {
                     const previousBlockId = contentBlocks[currentIndex - 1].id;
                     

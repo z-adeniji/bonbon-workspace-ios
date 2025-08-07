@@ -62,13 +62,6 @@
     }
 
     onMount(() => {
-        if (!(contentBlock.properties.tableData)) {
-            contentBlock.properties.tableData = {
-                headers: [],
-                rows: [["", ""]],
-                hasHeaders: false
-            };
-        }
         componentBlockRefs[contentBlock.id] = {
             focus: focus
         };
@@ -549,11 +542,17 @@
                 </tbody>
             </table>
             {#if showAddColumnsRows}
-                <button class="bg-red-50 transition hover:bg-red-200 px-2" onclick={() => addNewColumn()}>+</button>
+                <button class="bg-gray-200 transition hover:bg-gray-300 px-2 ml-1" onclick={() => addNewColumn()}>+</button>
             {/if}
         </div>
         {#if showAddColumnsRows}
-            <button class="bg-red-50 transition hover:bg-red-200" onclick={() => addNewRow()}>+</button>
+            <button 
+                class="bg-gray-200 transition hover:bg-gray-300 mt-1" 
+                style="width: {tableElement?.offsetWidth}px"
+                onclick={() => addNewRow()}
+            >
+                +
+            </button>
         {/if}
     </div>
 </div>

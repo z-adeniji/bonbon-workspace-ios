@@ -45,4 +45,8 @@
         @apply py-2;
         @apply outline-0;
     }
+
+    p, button, a {
+        @apply text-lg
+    }
 } 

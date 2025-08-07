@@ -49,4 +49,6 @@ interface WorkspaceData {
         isStarred?: boolean;
         isArchived?: boolean;
         imageName?: string;
+        font: string;
+        isPageFullscreen: boolean
     }

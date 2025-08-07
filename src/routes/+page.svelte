@@ -1,6 +1,8 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import { LoaderCircle } from '@lucide/svelte';
+    import { Tween } from 'svelte/motion';
+    import { cubicOut } from 'svelte/easing';
 
     import Paragraph from '$lib/workspaceElements/Paragraph.svelte';
     import Heading from '$lib/workspaceElements/Heading.svelte';
@@ -13,12 +15,22 @@
     let title = $state("Title");
     let contentBlocks: any[] = $state([]);
     let availableNotes: NoteData[] = $state([]);
-    let isLoaded = $state(false);
+    let font = $state("sans");
+
+    let isLoaded = $state(true);
     let isSaving = $state(false);
     let isUpdatingFromSwift = $state(false);
     
     let componentBlockRefs: { [key: string]: any } = $state({});
     let previousBlockIds = new Set<string>();
+
+    let isPageFullscreen = $state(true)
+    let pageWidth = $state(new Tween(0, {
+		duration: 400,
+		easing: cubicOut
+	}));
+
+    pageWidth.set(60)
 
     function generateUUID(): string {
         if (crypto && crypto.randomUUID) {
@@ -45,11 +57,14 @@
         
         title = workspaceData.title || "Title";
         contentBlocks = workspaceData.contentBlocks || [];
+        font = workspaceData.font || "sans"
+        isPageFullscreen = workspaceData.isPageFullscreen || false
+
+        pageWidth.target = isPageFullscreen ? 100 : 60;
         
         isLoaded = true;
-        console.log('Workspace updated:', { title, contentBlocks });
+        console.log('Workspace updated:', { title, contentBlocks, font });
         
-        // Reset flag after a delay
         setTimeout(() => {
             isUpdatingFromSwift = false;
         }, 100);
@@ -64,7 +79,8 @@
                 text: block.properties?.text || '',
                 level: block.properties?.level || 0,
                 checked: block.properties?.checked || false,
-                imageUrl: block.properties?.imageUrl || ''
+                imageUrl: block.properties?.imageUrl || '',
+                tableData: block.properties?.tableData || null
             },
             content: Array.isArray(block.content) ? block.content : [],
             parent: block.parent || undefined
@@ -81,14 +97,15 @@
 
         const serializedBlocks = serializeContentBlocks(contentBlocks);
         
-        const workspaceData = {
-            title: title || "Title",
-            contentBlocks: serializedBlocks,
-            modifiedDate: new Date().toLocaleString()
-        };
+        const workspaceData: WorkspaceData = {
+			title: title || "Title",
+			contentBlocks: serializedBlocks,
+			modifiedDate: new Date().toLocaleString(),
+			font: font || "sans",
+            isPageFullscreen: isPageFullscreen || false
+		};
 
-        console.log("content blocks:", contentBlocks)
-        console.log("serialised content blocks:", serializeContentBlocks)
+        console.log("workspace:", workspaceData)
 
         try {
             if ((window as any).webkit?.messageHandlers?.workspaceHandler) {
@@ -199,9 +216,27 @@
         }
     }
 
+    function loadFont(response: any) {
+        if (response.action === 'fontLoaded') {
+            font = response.font
+            console.log(`style="font-family: var(--font-${font});"`)
+            saveWorkspace()
+        }
+    }
+
+    function changePageWidth(response: any) {
+        console.log("changing page width")
+        console.log("response:", response)
+        if (response.action === 'changePageWidth') {
+            isPageFullscreen = response.fullscreen
+
+            //change page size
+            pageWidth.target = isPageFullscreen ? 100 : 60;
+            saveWorkspace()
+        }
+    }
+
     $effect(() => {
-        console.log('ContentBlocks changed:', contentBlocks.length);
-        
         const currentIds = new Set(contentBlocks.map(block => block.id));
         
         previousBlockIds.forEach(id => {
@@ -213,12 +248,10 @@
         
         // Update previous IDs for next comparison
         previousBlockIds = currentIds;
-        
-        console.log("componentBlockRefs after cleanup:", componentBlockRefs);
-        console.log("------------------------------------------------------------------------")
     });
 
     onMount(() => {
+        
         console.log('Svelte component mounting...');
         
         (window as any).updateWorkspace = updateWorkspace;
@@ -226,18 +259,21 @@
         (window as any).loadNotes = loadNotes;
         (window as any).handleNotesResponse = handleNotesResponse;
         (window as any).openNote = openNote;
+        (window as any).loadFont = loadFont;
+        (window as any).changePageWidth = changePageWidth;
 
         console.log('Functions registered on window:', {
             updateWorkspace: typeof (window as any).updateWorkspace,
             saveWorkspace: typeof (window as any).saveWorkspace,
             loadNotes: typeof (window as any).loadNotes,
             handleNotesResponse: typeof (window as any).handleNotesResponse,
-            openNote: typeof (window as any).openNote
+            openNote: typeof (window as any).openNote,
+            loadFont: typeof (window as any).loadFont,
+            changePageWidth: typeof (window as any).changePageWidth
         });
 
         console.log('Svelte component mounted and ready');
         
-        // Add this: Notify Swift that Svelte is ready
         try {
             if ((window as any).webkit?.messageHandlers?.workspaceHandler) {
                 (window as any).webkit.messageHandlers.workspaceHandler.postMessage({
@@ -248,11 +284,26 @@
             console.error("Failed to notify Swift:", err);
         }
     });
+
+    function getFontFamily(fontName: string): string {
+        switch(fontName) {
+            case 'sans': return 'var(--font-sans)';
+            case 'mono': return 'var(--font-mono)';
+            case 'serif': return 'var(--font-serif)';
+            default: return 'var(--font-sans)';
+        }
+    }
 </script>
 
-<div class="w-full h-full flex flex-col dark:bg-[#141414] bg-white overflow-auto">
+<div
+    class="w-full h-full flex flex-col items-center dark:bg-[#141414] bg-white overflow-auto"
+    style="font-family: {getFontFamily(font)};"
+>
     {#if isLoaded}
-        <div class="p-20 w-full h-full mb-75">
+        <div
+            class={`p-20 w-full h-full mb-75`}
+            style="width: {pageWidth.current}%;"
+        >
             <div class="">
                 <h1 class="max-w-full dark:text-white text-[#141414]" id="title" contenteditable="true" onkeydown={handleKeydown} bind:innerText={title}></h1>
             </div>

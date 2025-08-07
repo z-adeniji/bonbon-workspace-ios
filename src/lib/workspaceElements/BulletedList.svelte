@@ -122,32 +122,44 @@
         if (event.key === 'Enter') {
             event.preventDefault();
             
-            const newBlock = {
-                id: generateUUID(),
-                type: "bulletedList",
-                properties: {
-                    title: '',
-                    text: '',
-                    level: 0,
-                    checked: false,
-                    imageUrl: ''
-                },
-                content: [],
-                parent: undefined
-            };
-            
-            const newContentBlocks = [...contentBlocks];
-            newContentBlocks.splice(currentIndex + 1, 0, newBlock);
-            contentBlocks = newContentBlocks;
+            if (contentBlock.properties.text == "" || contentBlock.properties.text == "<br>") {
+                contentBlock.type = "paragraph"
+                saveWorkspace();
 
-            saveWorkspace();
+                setTimeout(() => {
+                    const newParagraphElement = componentBlockRefs[contentBlock.id];
+                    if (newParagraphElement && typeof newParagraphElement.focus === 'function') {
+                        newParagraphElement.focus();
+                    }
+                }, 10);
+            } else {
+                const newBlock = {
+                    id: generateUUID(),
+                    type: "bulletedList",
+                    properties: {
+                        title: '',
+                        text: '',
+                        level: 0,
+                        checked: false,
+                        imageUrl: ''
+                    },
+                    content: [],
+                    parent: undefined
+                };
+                
+                const newContentBlocks = [...contentBlocks];
+                newContentBlocks.splice(currentIndex + 1, 0, newBlock);
+                contentBlocks = newContentBlocks;
 
-            setTimeout(() => {
-                const bulletedListComponent = componentBlockRefs[newBlock.id];
-                if (bulletedListComponent && typeof bulletedListComponent.focus === 'function') {
-                    bulletedListComponent.focus();
-                }
-            }, 10);
+                saveWorkspace();
+
+                setTimeout(() => {
+                    const bulletedListComponent = componentBlockRefs[newBlock.id];
+                    if (bulletedListComponent && typeof bulletedListComponent.focus === 'function') {
+                        bulletedListComponent.focus();
+                    }
+                }, 10);
+            }
         } else if (event.key === 'ArrowUp') {
             event.preventDefault();
 
@@ -173,7 +185,7 @@
                 }
             }
         } else if (event.key === 'Backspace') {
-            if (contentBlock.properties.text == "") {
+            if (contentBlock.properties.text == "" || contentBlock.properties.text == "<br>") {
                 if (currentIndex > 0) {
                     const previousBlockId = contentBlocks[currentIndex - 1].id;
                     
