@@ -97,19 +97,21 @@
     <div class="flex flex-row m-5">
         {#if !showNoteSelector}
             <div
-                class="flex flex-col justify-end items-start w-50 h-70 shadow-[0_0_5px_rgba(0,0,0,0.5)] rounded-sm cursor-pointer"
+                class="flex flex-col justify-end items-start w-50 h-70 shadow-lg rounded-sm cursor-pointer outline outline-stone-200 dark:outline-[#404040]"
                 onclick={() => {
                     if (selectedNote) openNote(selectedNote.id)
                 }}
             >
-                <canvas class="w-full h-full"></canvas>
+                <canvas class="w-full h-full">
+                    drawing preview
+                </canvas>
                 <div class="flex justify-between items-center w-full">
-                    <h4 id="noteTitle" class="ml-4 py-2">{noteTitle}</h4>
+                    <h4 id="noteTitle" class="text-wrap ml-4 py-2">{noteTitle.substring(0, 10)}{noteTitle.length > 9 ? "..." : ""}</h4>
                     <p class="text-sm mr-4 py-2">{dateModified}</p>
                 </div>
             </div>
         {:else}
-            <div class="flex flex-col items-center m-2 rounded-sm bg-white dark:bg-[#141414] outline outline-gray-400 dark:outline-[#404040] overflow-hidden w-80">
+            <div class="flex flex-col items-center m-2 rounded-sm bg-white dark:bg-[#141414] outline outline-stone-200 dark:outline-[#404040] overflow-hidden w-80 shadow-lg">
                 <h4>Available Notes</h4>
                 <div class="w-full h-[1px] bg-white dark:bg-[#141414]"></div>
                 {#if availableNotes.length > 0}
@@ -121,7 +123,7 @@
                     {/each}
                 {:else}
                     <div class="flex flex-row justify-center items-center w-full h-10 px-3">
-                        <p class="text-sm font-medium">Unable to find any notes</p>
+                        <p class="text-sm font-medium">Unable to find anything...</p>
                     </div>
                 {/if}
             </div>

@@ -414,14 +414,15 @@
     <div class="flex flex-row items-center w-full">
         <div
             onclick={() => contentBlock.properties.checked = !contentBlock.properties.checked}
-            class="size-4 text-sm flex items-center justify-center hover:bg-gray-100 rounded-[1px] transition-all duration-200 outline-[1.5px] outline-gray-400 dark:outline-[#404040] cursor-pointer ml-5 mr-2"
+            class="size-4 text-sm flex items-center justify-center hover:bg-gray-100 dark:hover:bg-black rounded-[1px] transition-all duration-200 outline-[1.5px] outline-gray-400 dark:outline-[#404040] cursor-pointer ml-5 mr-2"
         >
             {contentBlock.properties.checked ? "✓" : ""}
         </div>
         <div class="flex-1">
             <p 
                 bind:this={todoListElement} 
-                contenteditable
+                contenteditable="plaintext-only"
+                spellcheck="false"
                 class="outline-none py-2 px-1 min-h-[1.5rem] rounded w-full pl-5"
                 oninput={handleInput}
             >

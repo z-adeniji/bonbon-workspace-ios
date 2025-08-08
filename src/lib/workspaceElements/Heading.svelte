@@ -197,7 +197,7 @@
         {#if contentBlock.properties.level == 1}
             <h1 
                 bind:this={headingElement} 
-                contenteditable
+                contenteditable="plaintext-only"
                 class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
                 bind:textContent={contentBlock.properties.text}
                 oninput={saveWorkspace}
@@ -207,7 +207,7 @@
         {:else if contentBlock.properties.level == 2}
             <h2 
                 bind:this={headingElement} 
-                contenteditable
+                contenteditable="plaintext-only"
                 class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
                 bind:textContent={contentBlock.properties.text}
                 oninput={saveWorkspace}
@@ -217,7 +217,7 @@
         {:else if contentBlock.properties.level == 3}
             <h3
                 bind:this={headingElement} 
-                contenteditable
+                contenteditable="plaintext-only"
                 class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
                 bind:textContent={contentBlock.properties.text}
                 oninput={saveWorkspace}

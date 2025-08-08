@@ -214,10 +214,11 @@
         saveCursorPosition();
         
         const range = selection.getRangeAt(0);
+
         const styleProperty = formatType === 'bold' ? 'fontWeight' : 
-                            formatType === 'italic' ? 'fontStyle' : 'textDecoration';
+            formatType === 'italic' ? 'fontStyle' : 'textDecoration';
         const styleValue = formatType === 'bold' ? 'bold' : 
-                        formatType === 'italic' ? 'italic' : 'underline';
+            formatType === 'italic' ? 'italic' : 'underline';
 
         if (range.collapsed) {
             if (isActive) {
@@ -406,7 +407,8 @@
     <div class="w-full">
         <p 
             bind:this={paragraphElement} 
-            contenteditable
+            contenteditable="plaintext-only"
+            spellcheck="false"
             class="outline-none py-2 px-1 min-h-[1.5rem] rounded w-full pl-5"
             oninput={handleInput}
         >

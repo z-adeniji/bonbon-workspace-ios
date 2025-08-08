@@ -508,7 +508,7 @@
         <div class="flex flex-row">
             <table
                 bind:this={tableElement}
-                class="border-collapse border border-gray-300 dark:border-[#404040]"
+                class="border-collapse border border-gray-300 dark:border-[#404040] table-fixed w-full"
             >
                 {#if contentBlock.properties.tableData?.hasHeaders}
                     <thead>    
@@ -519,26 +519,27 @@
                         </tr>
                     </thead>
                 {/if}
-                <tbody>
-                    {#each contentBlock.properties.tableData?.rows ?? [] as row, i}
-                        <tr>
-                            {#each row as item, j}
-                                {#if contentBlock.properties.tableData}
-                                    <td
+                    <tbody>
+                        {#each contentBlock.properties.tableData?.rows ?? [] as row, i}
+                            <tr>
+                                {#each row as item, j}
+                                    {#if contentBlock.properties.tableData}
+                                        <td
                                         data-row={i}
                                         data-col={j}
-                                        contenteditable
-                                        class="border outline-0 border-gray-400 dark:border-[#404040] p-1 min-w-30"
+                                        contenteditable="plaintext-only"
+                                        spellcheck="false"
+                                        class="border outline-0 border-gray-400 dark:border-[#404040] p-1 break-words overflow-wrap-anywhere hyphens-auto w-1/4"
                                         bind:innerHTML={contentBlock.properties.tableData.rows[i][j]}
                                         oninput={(e) => handleCellInput(e, i, j)}
                                         onfocus={(e) => handleCellFocus(e, i, j)}
                                         onkeydown={(e) => handleCellKeydown(e, i, j)}
-                                    >
-                                    </td>
-                                {/if}
-                            {/each}
-                        </tr>
-                    {/each}
+                                        >
+                                        </td>
+                                    {/if}
+                                {/each}
+                            </tr>
+                        {/each}
                 </tbody>
             </table>
             {#if showAddColumnsRows}

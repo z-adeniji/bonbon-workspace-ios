@@ -418,7 +418,8 @@
         <div class="flex-1">
             <p 
                 bind:this={bulletedListElement} 
-                contenteditable
+                contenteditable="plaintext-only"
+                spellcheck="false"
                 class="outline-none py-2 px-1 min-h-[1.5rem] rounded w-full pl-5"
                 oninput={handleInput}
             >

@@ -197,7 +197,7 @@
 <div class="relative inline-block h-full">
     <button
         onclick={() => isOpen = !isOpen}
-        class="w-10 h-full flex items-center justify-center hover:text-gray-600 hover:dark:text-white hover:dark:bg-[#202020] hover:bg-gray-50 rounded-md transition-all duration-200"
+        class="w-10 h-full flex items-center justify-center hover:dark:bg-[#202020] hover:bg-gray-50 rounded-md transition-all duration-200"
     >
         +
     </button>
@@ -207,30 +207,31 @@
         <div
             bind:this={dropdownRef}
             transition:fade={{ duration: 150 }}
-            class="absolute left-0 top-full mt-2 w-80 bg-white rounded-lg shadow-xl border border-gray-200 z-50 max-h-96 overflow-hidden"
+            class="absolute left-0 top-full mt-2 w-80 bg-white dark:bg-[#202020] rounded-lg shadow-xl border border-stone-200 dark:border-black z-50 max-h-96 overflow-hidden"
         >
             <!-- Search Input -->
-            <div class="p-3 border-b border-gray-100">
+            <div class="p-3 border-b border-stone-200 dark:border-black">
                 <input
                     bind:this={searchRef}
                     bind:value={searchTerm}
                     onkeydown={handleKeydown}
                     type="text"
                     placeholder="Search for blocks..."
-                    class="w-full px-3 py-2 text-sm border border-gray-200 rounded-md outline-none"
+                    class="w-full px-3 py-2 text-sm border border-stone-200 dark:border-black rounded-md outline-none focus:outline-none focus:ring-0 focus:shadow-none bg-white dark:bg-[#202020]"
                 />
+
             </div>
 
             <!-- Block Categories -->
             <div class="max-h-72 overflow-y-auto">
                 {#if filteredBlocks.length === 0}
-                    <div class="p-4 text-center text-gray-500 text-sm">
+                    <div class="p-4 text-center text-sm">
                         No blocks found matching "{searchTerm}"
                     </div>
                 {:else}
                     {#each filteredBlocks as category}
                         <div class="py-2">
-                            <div class="px-4 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                            <div class="px-4 py-2 text-xs font-semibold uppercase tracking-wider">
                                 {category.category}
                             </div>
                             {#each category.blocks as block}
@@ -238,14 +239,14 @@
                                     onclick={() => handleBlockSelect(block.id)}
                                     class="w-full px-4 py-3 text-left hover:dark:bg-[#202020] hover:bg-gray-50 transition-colors duration-150 flex items-center gap-3"
                                 >
-                                    <div class="flex-shrink-0 w-8 h-8 bg-gray-100 rounded-md flex items-center justify-center text-sm">
+                                    <div class="flex-shrink-0 w-8 h-8 bg-gray-100 dark:bg-[#202020] rounded-md flex items-center justify-center text-sm">
                                         {block.icon}
                                     </div>
                                     <div class="flex-1 min-w-0">
-                                        <div class="text-sm font-medium text-gray-900">
+                                        <div class="text-sm font-medium">
                                             {block.name}
                                         </div>
-                                        <div class="text-xs text-gray-500 truncate">
+                                        <div class="text-xs truncate">
                                             {block.description}
                                         </div>
                                     </div>

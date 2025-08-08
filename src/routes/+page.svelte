@@ -25,7 +25,7 @@
     let previousBlockIds = new Set<string>();
 
     let isPageFullscreen = $state(true)
-    let pageWidth = $state(new Tween(0, {
+    let pageWidth = $state(new Tween(60, {
 		duration: 400,
 		easing: cubicOut
 	}));
@@ -305,7 +305,7 @@
             style="width: {pageWidth.current}%;"
         >
             <div class="">
-                <h1 class="max-w-full dark:text-white text-[#141414]" id="title" contenteditable="true" onkeydown={handleKeydown} bind:innerText={title}></h1>
+                <h1 class="max-w-full dark:text-white text-[#141414]" id="title" contenteditable="plaintext-only" onkeydown={handleKeydown} bind:innerText={title}></h1>
             </div>
             
             <!--Main Text Area-->
