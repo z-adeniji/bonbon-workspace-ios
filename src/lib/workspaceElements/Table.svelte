@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fade } from 'svelte/transition';
     import BlockSelector from './BlockSelector.svelte';
     import { onMount, onDestroy } from 'svelte';
 
@@ -17,7 +18,8 @@
     let tableElement: HTMLTableElement | undefined = $state();
     let showBlockSelector = $state(false);
     let isBlockSelectorOpen = $state(false)
-    let showAddColumnsRows = $state(false)
+    let showAddRows = $state(false)
+    let showAddColumns = $state(false)
     let saveTimeout: number;
     let currentCell: HTMLElement | null = null;
 
@@ -504,7 +506,7 @@
         </div>
     </div>
     
-    <div class="flex flex-col w-fit p-5" onmouseenter={() => showAddColumnsRows = true} onmouseleave={() => showAddColumnsRows = false}>
+    <div class="flex flex-col w-fit p-5">
         <div class="flex flex-row">
             <table
                 bind:this={tableElement}
@@ -542,18 +544,29 @@
                         {/each}
                 </tbody>
             </table>
-            {#if showAddColumnsRows}
-                <button class="bg-gray-200 transition hover:bg-gray-300 px-2 ml-1" onclick={() => addNewColumn()}>+</button>
+            
+            <div class="w-10" onmouseenter={() => showAddColumns = true} onmouseleave={() => showAddColumns = false}>
+                {#if showAddColumns}
+                    <button
+                        transition:fade={{duration: 75}}
+                        class="border-1 border-gray-400 dark:border-[#404040] text-xs px-1 ml-1 h-full rounded-xs"
+                        onclick={() => addNewColumn()}
+                    >
+                        +
+                    </button>
+                {/if}
+            </div>
+        </div>
+        <div class="h-[2rem]" style="width: {tableElement?.offsetWidth}px" onmouseenter={() => showAddRows = true} onmouseleave={() => showAddRows = false}>
+            {#if showAddRows}
+                <button 
+                    transition:fade={{duration: 75}}
+                    class="border-1 border-gray-400 dark:border-[#404040] mt-1 w-full text-xs"
+                    onclick={() => addNewRow()}
+                >
+                    +
+                </button>
             {/if}
         </div>
-        {#if showAddColumnsRows}
-            <button 
-                class="bg-gray-200 transition hover:bg-gray-300 mt-1" 
-                style="width: {tableElement?.offsetWidth}px"
-                onclick={() => addNewRow()}
-            >
-                +
-            </button>
-        {/if}
     </div>
 </div>
