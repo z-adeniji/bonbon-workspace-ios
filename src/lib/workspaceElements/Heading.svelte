@@ -5,7 +5,7 @@
     let { 
         contentBlocks = $bindable(), 
         componentBlockRefs = $bindable(), 
-        contentBlock = $bindable(), 
+        contentBlock = $bindable(),  
         saveWorkspace = () => {} 
     }: { 
         contentBlocks: ContentBlock[];
@@ -17,18 +17,45 @@
     let headingElement: HTMLElement | undefined = $state();
     let showBlockSelector = $state(false);
     let isBlockSelectorOpen = $state(false)
+    let saveTimeout: number;
 
-    onMount(() => {
-        componentBlockRefs[contentBlock.id] = {
-            focus: focus
-        };
-        console.log(`Registered component ${contentBlock.id} with focus method`);
-    });
+    let italic = $state(false)
+    let underline = $state(false)
 
-    onDestroy(() => {
-        delete componentBlockRefs[contentBlock.id];
-        console.log(`Unregistered component ${contentBlock.id}`);
-    });
+    let savedRange: Range | null = null;
+
+    function saveCursorPosition() {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+            savedRange = selection.getRangeAt(0).cloneRange();
+        }
+    }
+
+    function restoreCursorPosition() {
+        if (savedRange && headingElement) {
+            const selection = window.getSelection();
+            if (selection) {
+                try {
+                    selection.removeAllRanges();
+                    selection.addRange(savedRange);
+                } catch (e) {
+                    const range = document.createRange();
+                    const textLength = headingElement.textContent?.length || 0;
+                    const targetOffset = Math.min(savedRange.startOffset, textLength);
+                    
+                    if (headingElement.firstChild) {
+                        range.setStart(headingElement.firstChild, targetOffset);
+                        range.collapse(true);
+                    } else {
+                        range.selectNodeContents(headingElement);
+                        range.collapse(false);
+                    }
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
+            }
+        }
+    }
 
     export function focus() {
         if (headingElement) {
@@ -49,7 +76,6 @@
             return crypto.randomUUID();
         }
         
-        // Fallback implementation
         return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
             const r = Math.random() * 16 | 0;
             const v = c == 'x' ? r : (r & 0x3 | 0x8);
@@ -57,7 +83,7 @@
         });
     }
 
-    function focusOnTile() {
+    function focusOnTitle() {
         const titleElement = document.getElementById("title");
         if (titleElement) {
             titleElement.focus();
@@ -75,47 +101,47 @@
     function handleKeydown(event: KeyboardEvent) {
         const currentIndex = contentBlocks.findIndex(block => block.id === contentBlock.id);
 
+        if ((event.metaKey || event.ctrlKey) && event.key === 'i') {
+            event.preventDefault();
+            italic = !italic;
+            applyFormatting('italic', italic);
+            return;
+        } else if ((event.metaKey || event.ctrlKey) && event.key === 'u') {
+            event.preventDefault();
+            underline = !underline;
+            applyFormatting('underline', underline);
+            return;
+        }
+
         if (event.key === 'Enter') {
             event.preventDefault();
             
-            if (contentBlock.properties.text == "" || contentBlock.properties.text == "<br>") {
-                contentBlock.type = "paragraph"
-                saveWorkspace();
-
-                setTimeout(() => {
-                    const newParagraphElement = componentBlockRefs[contentBlock.id];
-                    if (newParagraphElement && typeof newParagraphElement.focus === 'function') {
-                        newParagraphElement.focus();
-                    }
-                }, 10);
-            } else {
-                const newBlock = {
-                    id: generateUUID(),
-                    type: "paragraph",
-                    properties: {
-                        title: '',
-                        text: '',
-                        level: 0,
-                        checked: false,
-                        imageUrl: ''
-                    },
-                    content: [],
-                    parent: undefined
-                };
+            const newBlock = {
+                id: generateUUID(),
+                type: "paragraph",
+                properties: {
+                    title: '',
+                    text: '',
+                    level: 0,
+                    checked: false,
+                    imageUrl: ''
+                },
+                content: [],
+                parent: undefined
+            };
             
-                const newContentBlocks = [...contentBlocks];
-                newContentBlocks.splice(currentIndex + 1, 0, newBlock);
-                contentBlocks = newContentBlocks;
+            const newContentBlocks = [...contentBlocks];
+            newContentBlocks.splice(currentIndex + 1, 0, newBlock);
+            contentBlocks = newContentBlocks;
 
-                saveWorkspace();
+            saveWorkspace();
 
-                setTimeout(() => {
-                    const headingComponent = componentBlockRefs[newBlock.id];
-                    if (headingComponent && typeof headingComponent.focus === 'function') {
-                        headingComponent.focus();
-                    }
-                }, 10);
-            }
+            setTimeout(() => {
+                const headingComponent = componentBlockRefs[newBlock.id];
+                if (headingComponent && typeof headingComponent.focus === 'function') {
+                    headingComponent.focus();
+                }
+            }, 10);
         } else if (event.key === 'ArrowUp') {
             event.preventDefault();
 
@@ -127,7 +153,7 @@
                     headingComponent.focus();
                 }
             } else {
-                focusOnTile()
+                focusOnTitle()
             }
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
@@ -157,7 +183,8 @@
                             previousContentComponent.focus();
                         }
                     }, 10);
-                } else if (currentIndex == 0) {         
+                } else if (currentIndex == 0) {    
+                    console.log("deleting stuff haha")     
                     const newContentBlocks = [...contentBlocks];
                     newContentBlocks.splice(currentIndex, 1);
                     contentBlocks = newContentBlocks;
@@ -165,12 +192,187 @@
                     saveWorkspace();
                     
                     setTimeout(() => {
-                        focusOnTile()
+                        focusOnTitle()
                     }, 10);
                 }
             }
         }
+
+        saveWorkspace()
     }
+
+    function applyFormatting(formatType: 'bold' | 'italic' | 'underline', isActive: boolean) {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        
+        saveCursorPosition();
+        
+        const range = selection.getRangeAt(0);
+
+        const styleProperty = formatType === 'bold' ? 'fontWeight' : 
+            formatType === 'italic' ? 'fontStyle' : 'textDecoration';
+        const styleValue = formatType === 'bold' ? 'bold' : 
+            formatType === 'italic' ? 'italic' : 'underline';
+
+        if (range.collapsed) {
+            if (isActive) {
+                let currentSpan = getCurrentFormattingSpan(range.startContainer, styleProperty, styleValue);
+                
+                if (!currentSpan) {
+                    const span = document.createElement('span');
+                    
+                    if (formatType === 'bold') {
+                        span.style.fontWeight = 'bold';
+                    } else if (formatType === 'italic') {
+                        span.style.fontStyle = 'italic';
+                    } else if (formatType === 'underline') {
+                        span.style.textDecoration = 'underline';
+                    }
+                    
+                    span.appendChild(document.createTextNode('\u200B'));
+                    range.insertNode(span);
+                    
+                    savedRange = document.createRange();
+                    savedRange.setStart(span.firstChild!, 1);
+                    savedRange.collapse(true);
+                }
+            } else {
+                let currentSpan = getCurrentFormattingSpan(range.startContainer, styleProperty, styleValue);
+                
+                if (currentSpan) {
+                    const textNode = document.createTextNode('\u200B');
+                    
+                    if (currentSpan.nextSibling) {
+                        currentSpan.parentNode?.insertBefore(textNode, currentSpan.nextSibling);
+                    } else {
+                        currentSpan.parentNode?.appendChild(textNode);
+                    }
+                    
+                    savedRange = document.createRange();
+                    savedRange.setStart(textNode, 1);
+                    savedRange.collapse(true);
+                    
+                    console.log('Exited formatting span, positioned cursor outside');
+                }
+            }
+        } else {
+            const selectedText = range.extractContents();
+            
+            if (isActive) {
+                const span = document.createElement('span');
+                
+                if (formatType === 'bold') {
+                    span.style.fontWeight = 'bold';
+                } else if (formatType === 'italic') {
+                    span.style.fontStyle = 'italic';
+                } else if (formatType === 'underline') {
+                    span.style.textDecoration = 'underline';
+                }
+                
+                span.appendChild(selectedText);
+                range.insertNode(span);
+            } else {
+                range.insertNode(selectedText);
+            }
+            
+            selection.removeAllRanges();
+        }
+
+        if (headingElement) {
+            contentBlock.properties.text = headingElement.innerHTML;
+            
+            setTimeout(() => {
+                restoreCursorPosition();
+                
+                setTimeout(() => {
+                    updateFormattingState();
+                    saveWorkspace();
+                }, 5);
+            }, 5);
+        }
+    }
+
+    function handleSelectionChange() {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0) {
+            const range = selection.getRangeAt(0);
+            let container: Node | null = range.commonAncestorContainer;
+            
+            while (container && container !== headingElement) {
+                container = container.parentNode;
+            }
+            
+            if (container === headingElement) {
+                updateFormattingState();
+            }
+        }
+    }
+
+    function getCurrentFormattingSpan(node: Node, styleProperty: string, styleValue: string): HTMLElement | null {
+        let currentNode: Node | null = node;
+        
+        while (currentNode && currentNode !== headingElement) {
+            if (currentNode.nodeType === Node.ELEMENT_NODE) {
+                const element = currentNode as HTMLElement;
+                if (element.nodeName === 'SPAN') {
+                    const computedValue = styleProperty === 'fontWeight' ? element.style.fontWeight :
+                                        styleProperty === 'fontStyle' ? element.style.fontStyle :
+                                        styleProperty === 'textDecoration' ? element.style.textDecoration : '';
+                    
+                    if (computedValue === styleValue) {
+                        return element;
+                    }
+                }
+            }
+            currentNode = currentNode.parentNode;
+        }
+        
+        return null;
+    }
+
+    function updateFormattingState() {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        
+        const range = selection.getRangeAt(0);
+        const startContainer = range.startContainer;
+        
+        italic = !!getCurrentFormattingSpan(startContainer, 'fontStyle', 'italic');
+        underline = !!getCurrentFormattingSpan(startContainer, 'textDecoration', 'underline');
+    }
+
+    function handleInput() {
+        saveCursorPosition();
+        updateFormattingState();
+        
+        if (headingElement) {
+            contentBlock.properties.text = headingElement.innerHTML;
+            
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                saveWorkspace();
+            }, 100);
+        }
+    }
+
+    onMount(() => {
+        if (headingElement && contentBlock.properties.text) {
+            headingElement.innerHTML = contentBlock.properties.text;
+        }
+        componentBlockRefs[contentBlock.id] = {
+            focus: focus
+        };
+        
+        document.addEventListener('selectionchange', handleSelectionChange);
+        
+        console.log(`Registered component ${contentBlock.id} with focus method`);
+    });
+
+    onDestroy(() => {
+        delete componentBlockRefs[contentBlock.id];
+        document.removeEventListener('selectionchange', handleSelectionChange);
+        console.log(`Unregistered component ${contentBlock.id}`);
+    });
 </script>
 
 <div 
@@ -178,7 +380,9 @@
     id={contentBlock.id} 
     onkeydown={handleKeydown}
     onmouseenter={() => showBlockSelector = true}
-    onmouseleave={() => showBlockSelector = false}
+    onmouseleave={() => {
+        isBlockSelectorOpen ? showBlockSelector = true : showBlockSelector = false
+    }}
 >
     <div class="absolute left-0 top-0 w-12 h-full flex items-center justify-center -ml-12">
         <div class="h-full transition-opacity duration-200" class:opacity-100={showBlockSelector} class:opacity-0={!showBlockSelector}>
@@ -194,36 +398,14 @@
     
     <!-- Content - full width like list-inside content -->
     <div class="flex-1 min-w-0">
-        {#if contentBlock.properties.level == 1}
-            <h1 
-                bind:this={headingElement} 
-                contenteditable="plaintext-only"
-                class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
-                bind:textContent={contentBlock.properties.text}
-                oninput={saveWorkspace}
+        <svelte:element 
+            this={`h${contentBlock.properties.level}`}
+            bind:this={headingElement}
+            contenteditable="plaintext-only"
+            spellcheck="false"
+            class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
+            oninput={handleInput}
             >
-                {contentBlock.properties?.text || ''}
-            </h1>
-        {:else if contentBlock.properties.level == 2}
-            <h2 
-                bind:this={headingElement} 
-                contenteditable="plaintext-only"
-                class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
-                bind:textContent={contentBlock.properties.text}
-                oninput={saveWorkspace}
-            >
-                {contentBlock.properties?.text || ''}
-            </h2>
-        {:else if contentBlock.properties.level == 3}
-            <h3
-                bind:this={headingElement} 
-                contenteditable="plaintext-only"
-                class="outline-none pt-2 px-1 min-h-[1.5rem] rounded pl-5"
-                bind:textContent={contentBlock.properties.text}
-                oninput={saveWorkspace}
-            >
-                {contentBlock.properties?.text || ''}
-            </h3>
-        {/if}
+        </svelte:element>
     </div>
 </div>
