@@ -41,14 +41,14 @@ interface NoteData {
 }
 
 interface WorkspaceData {
-        id?: string;
-        title: string;
-        contentBlocks: ContentBlock[];
-        createdDate?: string;
-        modifiedDate?: string;
-        isStarred?: boolean;
-        isArchived?: boolean;
-        imageName?: string;
-        font: string;
-        isPageFullscreen: boolean
-    }
+    id?: string;
+    title: string;
+    contentBlocks: ContentBlock[];
+    createdDate?: string;
+    modifiedDate?: string;
+    isStarred?: boolean;
+    isArchived?: boolean;
+    imageName?: string;
+    font: string;
+    isPageFullscreen: boolean
+}

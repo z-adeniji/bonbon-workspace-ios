@@ -11,6 +11,7 @@
     import TodoList from '$lib/workspaceElements/TodoList.svelte';
 	import Note from '$lib/workspaceElements/Note.svelte';
 	import Table from '$lib/workspaceElements/Table.svelte';
+	import Image from '$lib/workspaceElements/Image.svelte';
 
     let title = $state("Title");
     let contentBlocks: any[] = $state([]);
@@ -357,6 +358,13 @@
                         />
                     {:else if contentBlock.type == "table"}
                         <Table
+                            bind:contentBlocks = {contentBlocks}
+                            bind:componentBlockRefs = {componentBlockRefs}
+                            bind:contentBlock = {contentBlocks[i]}
+                            saveWorkspace={saveWorkspace}
+                        />
+                    {:else if contentBlock.type == "image"}
+                        <Image
                             bind:contentBlocks = {contentBlocks}
                             bind:componentBlockRefs = {componentBlockRefs}
                             bind:contentBlock = {contentBlocks[i]}
